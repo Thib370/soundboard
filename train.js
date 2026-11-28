@@ -19,7 +19,7 @@ function create({ dir, engines, embed }) {
   const records = () => { try { return fs.readFileSync(ds, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)); } catch { return []; } };
   const writeAll = rs => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(ds, rs.map(r => JSON.stringify(r)).join('\n') + (rs.length ? '\n' : '')); };
   const api = {
-    sentences: () => { const done = new Set(records().filter(r => r.cap === 2).map(r => r.lang + '|' + r.text)); // only clean recordings count: the pre-fix ones stay as the "before" benchmark const out = []; for (let i = 0; i < 30; i++) for (const l of ['fr', 'en']) out.push({ lang: l, text: SENT[l][i], done: done.has(l + '|' + SENT[l][i]) }); return out; },
+    sentences: () => { const done = new Set(records().filter(r => r.cap === 2).map(r => r.lang + '|' + r.text) ); /* only clean recordings count: pre-fix ones stay as the "before" benchmark */ const out = []; for (let i = 0; i < 30; i++) for (const l of ['fr', 'en']) out.push({ lang: l, text: SENT[l][i], done: done.has(l + '|' + SENT[l][i]) }); return out; },
     settings: () => ({ engine: 'turbo', voiceprint: false, threshold: 0.45, ...rj(st, {}) }),
     setSettings: p => { const s = { ...api.settings(), ...p }; wj(st, s); return s; },
     glossary: () => rj(gl, {}),
