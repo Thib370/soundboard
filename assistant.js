@@ -18,7 +18,7 @@ function speakable(t) {
   return s + (code ? ' Details are on screen.' : '');
 }
 class Assistant {
-  constructor({ file, speak, listen, notify, yesNo }) { this.file = file; this.speak = speak; this.listen = listen; this.notify = notify; this.yesNo = yesNo; this.sid = null; this.tabActive = false; this.watching = false; this.seen = new Set(); this.pend = null; }
+  constructor({ file, speak, listen, notify, yesNo }) { this.file = file; this.speak = speak; this.listen = listen; this.notify = notify; this.yesNo = yesNo; this.sid = null; this.tabActive = false; this.watching = false; this.seen = new Set(); this.pend = null; this.trust = false; this.halt = 0; }
   cfg() { let c = {}; try { c = JSON.parse(fs.readFileSync(this.file, 'utf8')); } catch {} return { ...DEFAULTS, ...c }; }
   setCfg(p) { const c = { ...this.cfg(), ...p }; fs.mkdirSync(path.dirname(this.file), { recursive: true }); fs.writeFileSync(this.file, JSON.stringify(c, null, 1)); return c; }
   active() { return this.tabActive; }
@@ -44,6 +44,13 @@ class Assistant {
   async setModel(sid, id, providerID) { if (!(await this.models()).some(m => m.id === id && m.providerID === providerID)) throw new Error('unknown model'); await this.oc('POST', `/api/session/${sid}/model`, { model: { id, providerID } }); this.setCfg({ model: providerID + '/' + id }); }
   async setAgent(sid, a) { if (!['plan', 'build'].includes(a)) throw new Error('plan or build'); await this.oc('POST', `/api/session/${sid}/agent`, { agent: a === 'plan' ? 'plan' : this.cfg().agent }); }
   async prompt(sid, text) { text = String(text || '').trim(); if (!ID.test(sid) || !text || text.length > 20000) throw new Error('empty or too long'); await this.oc('POST', `/api/session/${sid}/prompt`, { text }, 60000); this.watch(sid); }
+  /** RED STOP: interrupt every running session of this app, leave trust mode, drop pending questions. */
+  async stopAll() {
+    this.trust = false; this.pend = null; this.halt = Date.now(); let n = 0;
+    try { const act = (await this.oc('GET', '/api/session/active', undefined, 5000)).data || {}, mine = new Set((await this.sessions()).map(s => s.id)); if (this.sid) mine.add(this.sid);
+      for (const id of Object.keys(act)) if (mine.has(id)) { await this.interrupt(id).catch(() => {}); n++; } } catch {}
+    this.notify('update'); return n;
+  }
   async interrupt(sid) { return this.oc('POST', `/api/session/${sid}/interrupt`); }
   async poll(sid) {
     if (!ID.test(sid)) throw new Error('bad session');
@@ -81,8 +88,10 @@ class Assistant {
     try {
       for (let i = 0; i < 1500; i++) {
         await new Promise(r => setTimeout(r, 1200)); if (sid !== this.sid) return;
-        let s; try { s = await this.poll(sid); } catch { if (++idle > 5) return; continue; }
+        if (this.halt > t0) return; let s; try { s = await this.poll(sid); } catch { if (++idle > 5) return; continue; }
         this.notify('update');
+        if (this.trust) for (const p of s.perms) if (!p.physical && !this.seen.has(p.id)) { this.seen.add(p.id); await this.permReply(sid, p.id, 'once', false).catch(() => {}); this.notify('update'); } // trust mode: non-physical tool calls go through
+        if (this.trust) s.perms = s.perms.filter(p => p.physical);
         const perm = s.perms.find(p => !this.seen.has(p.id)); if (perm) { this.seen.add(perm.id); this.pend = { kind: 'perm', sid, id: perm.id, physical: perm.physical }; const what = String(perm.action || '') + ' ' + (perm.resources || []).join(' ').slice(0, 120); await this.speak(perm.physical ? 'Physical action requested: ' + what + '. Confirm on screen.' : 'Permission: ' + what + '. Yes or no?'); if (!perm.physical && this.tabActive) this.listen(); continue; }
         const form = s.forms.find(f => !this.seen.has(f.id)); if (form) { this.seen.add(form.id); this.pend = { kind: 'form', sid, form }; const fl = form.fields[0] || {}; await this.speak((form.title || fl.title || 'Question') + '. ' + (fl.options || []).map(o => o.label || o.value).join(', ')); if (this.tabActive) this.listen(); continue; }
         if (!s.busy && !s.perms.length && !s.forms.length) {

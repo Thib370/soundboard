@@ -69,3 +69,6 @@ body:not(.edit) .snd .gain,body:not(.edit) .snd .del,body:not(.edit) .snd .move{
 .tool{font-size:.78rem;color:#aaa;border-left:3px solid #555;padding-left:.5rem}.tool.err{border-color:#dc2626}.tool.ok{border-color:#16a34a}
 #asAsk .perm{border:1px solid #fbbf24;border-radius:8px;padding:.5rem;margin:.4rem 0;text-align:left}#asAsk .perm.phys{border-color:#dc2626}
 #asMic.rec{background:#dc2626}
+
+#aiStop{position:fixed;right:14px;bottom:14px;z-index:50;background:#dc2626;color:#fff;border:2px solid #fecaca;font-weight:800;padding:.7rem 1.1rem;border-radius:10px;box-shadow:0 2px 12px #000a}#aiStop:hover{background:#b91c1c}
+#asChat{margin-bottom:.2rem}

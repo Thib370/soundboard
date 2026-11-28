@@ -54,12 +54,15 @@ teams.cfgProvider = () => ({ ...(load().teams || {}), endpoint: 'http://127.0.0.
 const { Assistant } = require('./assistant.js'), { yesNo } = require('./voice.js');
 const assistant = new Assistant({ file: path.join(data(), 'assistant.json'), speak: t => voice.speak(t), listen: () => send('voice-listen'), notify: (k, d) => send('as-update', k, d), yesNo });
 const router = createRouter({ agent: assistant,  getConnector: () => teams, speak: t => voice.speak(t), play: id => send('play', id), stop: () => send('stop'), sounds: () => load().sounds || [], status: s => { send('voice-status', s); try { fs.appendFileSync(path.join(data(), 'voice.log'), new Date().toISOString() + ' ' + s.state + ' ' + (s.msg || s.text || '') + '\n'); } catch {} }, model: (load().teams || {}).model, listen: () => send('voice-listen'), brief: () => runBrief(), micMute: v => send('mic-mute', v), llmUrl: () => (load().voice || {}).ollamaUrl });
+let aiAbortAt = 0;
 async function voiceAudio(buf) {
+  const started = Date.now();
   try {
     const f = path.join(app.getPath('temp'), 'sb-voice-' + Date.now() + '.wav'); fs.writeFileSync(f, Buffer.from(buf));
     send('voice-status', { state: 'thinking', msg: 'Transcribing…' });
     const text = await voice.transcribe(data(), f, (load().voice || {}).lang, router.isPending() ? 'yes, no, oui, non, ok, cancel, annule, send, envoie.' : 'Names: ' + (load().sounds || []).map(s => s.name).slice(0, 30).join(', ') + ', Guignols, Daily meeting.', router.isPending()); fs.unlink(f, () => {});
     if (!text) return send('voice-status', { state: 'idle', msg: 'Heard nothing' });
+    if (aiAbortAt > started) return send('voice-status', { state: 'idle', msg: 'Cancelled' });
     await router.handleText(text);
   } catch (e) { send('voice-status', { state: 'idle', msg: 'Voice error: ' + e.message.slice(0, 100) }); }
 }
@@ -108,6 +111,8 @@ app.whenReady().then(() => {
     switch (m) {
       case 'active': assistant.tabActive = !!a.on; return true;
       case 'cfg': { const c = assistant.cfg(); return { ...c, password: c.password ? '***' : '' }; }
+      case 'trust': assistant.trust = !!a.on; return assistant.trust;
+      case 'stopAll': { aiAbortAt = Date.now(); try { voice.stopSpeaking(); router.cancel(); send('voice-abort'); } catch {} return assistant.stopAll(); }
       case 'setCfg': { const o = {}; for (const k of ['speak', 'autoListen']) if (typeof a[k] === 'boolean') o[k] = a[k]; assistant.setCfg(o); return true; }
       case 'status': return { ...(await assistant.status()), sid: assistant.sid };
       case 'sessions': return assistant.sessions();

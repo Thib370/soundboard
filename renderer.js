@@ -232,6 +232,7 @@ async function vStart(auto) {
     r.timer = setTimeout(vStop, auto ? 9000 : 12000); vRec = r; $('vBtn').classList.add('rec'); $('vBtn').textContent = '⏹ Listening… (click to stop)'; vStat(auto ? 'Listening for your answer…' : 'Listening…', 'thinking');
   } catch (e) { vStat('Mic error: ' + e.message); }
 }
+function vAbort() { const r = vRec; if (!r) return; vRec = null; clearTimeout(r.timer); $('vBtn').classList.remove('rec'); $('vBtn').textContent = '🎙 Voice command'; try { r.proc.disconnect(); r.stream.getTracks().forEach(t => t.stop()); r.ctx.close(); } catch {} vStat('Listening cancelled'); } // discard, nothing is sent
 function vStop() {
   const r = vRec; if (!r) return; vRec = null; clearTimeout(r.timer); $('vBtn').classList.remove('rec'); $('vBtn').textContent = '🎙 Voice command';
   r.proc.disconnect(); r.stream.getTracks().forEach(t => t.stop());
@@ -390,3 +391,7 @@ $('asSend').onclick = asSend; $('asText').onkeydown = e => { if (e.key === 'Ente
 $('asStop').onclick = () => asSid && AS('interrupt', { sid: asSid }).then(asPoll, e => say(e.message));
 $('asMic').onclick = () => $('vBtn').click();
 setInterval(() => $('asMic').classList.toggle('rec', !!vRec), 300);
+
+$('asTrust').onchange = async () => { if ($('asTrust').checked && !confirm('Trust mode: the model will run tools (edit files, shell…) without asking until you press STOP AI or restart the app. Physical actions (shutdown…) still need an on-screen confirm. Enable?')) { $('asTrust').checked = false; return; } await AS('trust', { on: $('asTrust').checked }); document.body.classList.toggle('trust', $('asTrust').checked); };
+const aiStop = async () => { try { vAbort(); await AS('stopAll'); } catch {} $('asTrust').checked = false; document.body.classList.remove('trust'); say('AI stopped: agent work interrupted, speech and listening cut, trust mode off.'); asPoll(); };
+$('aiStop').onclick = aiStop; window.api.onVoiceAbort && window.api.onVoiceAbort(() => vAbort());

@@ -60,14 +60,18 @@ async function parseLLM(text, model, names, chats, url) {
 
 let q = Promise.resolve();
 /** Reads the text aloud on the default output (your headphones), queued. The text goes through an env var, never the command line. */
+const speechProcs = new Set();
+/** Cuts any speech in progress and drops the queued ones. */
+function stopSpeaking() { halted = true; speechProcs.forEach(p => { try { p.kill(); } catch {} }); speechProcs.clear(); setTimeout(() => { halted = false; }, 400); }
+let halted = false;
 function speak(text, wavOut) {
   const fr = /[àâçéèêëîïôùûüœ]/i.test(text) || /\b(le|la|les|des|un|une|je|tu|nous|vous|est|dans|pour|avec|bonjour|salut|oui|non|envoy\w*|merci)\b/i.test(text);
-  const run = (ps, env) => new Promise(res => { const p = spawn('powershell.exe', ['-NoProfile', '-Command', ps], { windowsHide: true, env: { ...process.env, ...env }, stdio: 'ignore' }); p.on('exit', res); p.on('error', res); });
+  const run = (ps, env) => new Promise(res => { const p = spawn('powershell.exe', ['-NoProfile', '-Command', ps], { windowsHide: true, env: { ...process.env, ...env }, stdio: 'ignore' }); speechProcs.add(p); p.on('exit', () => { speechProcs.delete(p); res(); }); p.on('error', () => { speechProcs.delete(p); res(); }); });
   const windows = () => run("Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; " + (fr ? "try { $s.SelectVoiceByHints('NotSet','NotSet',0,[Globalization.CultureInfo]'fr-FR') } catch {} ; " : '') + (wavOut ? "$s.SetOutputToWaveFile($env:SBOUT); " : '') + "$s.Speak($env:SBTEXT); $s.Dispose()", { SBTEXT: String(text).slice(0, 500), SBOUT: wavOut || '' });
-  const job = async () => { // English: Kokoro (natural, local); French or any failure: Windows voice (Hortense fr-FR)
-    if (!fr && dataRef) { try { const r = await fetch(tbase() + '/tts', { method: 'POST', headers: hdr(), body: JSON.stringify({ text: String(text).slice(0, 500) }), signal: AbortSignal.timeout(15000) }); if (!r.ok) throw new Error('tts ' + r.status); const f = wavOut || path.join(require('os').tmpdir(), 'sb-tts-' + Date.now() + '.wav'); fs.writeFileSync(f, Buffer.from(await r.arrayBuffer())); if (wavOut) return; await run("(New-Object Media.SoundPlayer $env:SBWAV).PlaySync()", { SBWAV: f }); fs.unlink(f, () => {}); return; } catch (e) { console.error('Kokoro failed:', e.message); } }
+  const job = async () => { if (halted && !wavOut) return; // English: Kokoro, French: Piper siwis (local, via the voice server); any failure: Windows voice (Hortense fr-FR)
+    if (dataRef) { try { const r = await fetch(tbase() + '/tts', { method: 'POST', headers: hdr(), body: JSON.stringify({ text: String(text).slice(0, 500) }), signal: AbortSignal.timeout(15000) }); if (!r.ok) throw new Error('tts ' + r.status); const f = wavOut || path.join(require('os').tmpdir(), 'sb-tts-' + Date.now() + '.wav'); fs.writeFileSync(f, Buffer.from(await r.arrayBuffer())); if (wavOut) return; await run("(New-Object Media.SoundPlayer $env:SBWAV).PlaySync()", { SBWAV: f }); fs.unlink(f, () => {}); return; } catch (e) { console.error('TTS failed, Windows voice:', e.message); } }
     return windows();
   };
   return (q = q.then(job, job));
 }
-module.exports = { startServer, stopServer, configure, transcribe, parse, parseLLM, yesNo, speak };
+module.exports = { stopSpeaking, startServer, stopServer, configure, transcribe, parse, parseLLM, yesNo, speak };

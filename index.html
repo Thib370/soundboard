@@ -65,7 +65,7 @@
 <div id="pAssistant" class="panel" hidden>
  <div class="row"><select id="asSess"></select><button id="asNew">+ New</button><button id="asRen">Rename</button><button id="asDel">Archive</button><button id="asCmp" title="Summarize the context to save tokens">Compact</button></div>
  <div class="row"><select id="asModel"></select><select id="asAgent"><option value="build">Agent: build</option><option value="plan">Agent: plan (no edits)</option></select>
-  <label><input type="checkbox" id="asSpeak"> Speak replies</label><label title="The mic reopens by itself after each spoken reply (long voice session)"><input type="checkbox" id="asAuto"> Auto-listen (long session)</label><span id="asStat" class="hint"></span></div>
+  <label title="The model keeps working without asking: every non-physical tool call is allowed automatically. Resets when the app restarts. Use the red STOP to cut everything."><input type="checkbox" id="asTrust"> <b style="color:#f87171">Trust mode</b></label><label><input type="checkbox" id="asSpeak"> Speak replies</label><label title="The mic reopens by itself after each spoken reply (long voice session)"><input type="checkbox" id="asAuto"> Auto-listen (long session)</label><span id="asStat" class="hint"></span></div>
  <div id="asChat"></div><div id="asAsk"></div>
  <div class="row"><button id="asMic" title="Speak to the assistant">🎙</button><input id="asText" placeholder="Type or press 🎙 and speak…" maxlength="2000" style="flex:1"><button id="asSend">Send</button><button id="asStop">■ Stop</button></div>
  <p class="hint">While this tab is open, everything you say goes to the agent. Every tool call asks permission (say yes / no, or use the buttons); physical actions are confirmed on screen only.</p>
@@ -88,4 +88,4 @@
  <div class="row"><input id="brOrigin" size="28" placeholder="Allow another site, e.g. http://100.1.2.3"><button id="brAllow">Allow</button></div>
  <p class="hint">Open the link in your browser: the PROne Soundboard page then mirrors this app (Teams state, alerts, your samples) and plays through it. Only this PC can connect.</p></details>
 </div>
-</main><script type="module" src="renderer.js"></script></body></html>
+</main><button id="aiStop" title="Stops everything AI: running agent work, speech, listening, trust mode">■ STOP AI</button><script type="module" src="renderer.js"></script></body></html>

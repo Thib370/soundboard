@@ -1,5 +1,5 @@
 // Local speech service (plain Node, because sherpa-onnx's native addon cannot run inside Electron: "External buffers are not allowed").
-// POST /stt  body = WAV  -> { text }        POST /tts  body = { text } -> WAV (English, Kokoro)        GET /health
+// POST /stt  body = WAV  -> { text }        POST /tts  body = { text } -> WAV (Kokoro EN, Piper FR)        GET /health
 // Loopback only by default. The same service can run on a mini-PC/server later: set voice.sttUrl / voice.ttsUrl in the app config and a shared token.
 const http = require('http'), fs = require('fs'), os = require('os'), path = require('path');
 const dataDir = process.argv[2] || path.join(process.env.APPDATA || os.homedir(), 'soundboard-mic'), port = +(process.argv[3] || 8795), host = process.env.SB_VOICE_HOST || '127.0.0.1', token = process.env.SB_VOICE_TOKEN || '';
