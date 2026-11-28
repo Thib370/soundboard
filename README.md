@@ -12,7 +12,7 @@ Windows soundboard (Electron) that plays sounds into a **virtual microphone**, s
 - Outputs: **Send to mic** (virtual cable), **Monitor** (what you hear in your headphones: Off / Sounds only / Sounds + my voice / My voice only), volume.
 - **Mix my real mic**: on by default and remembered. Sends your voice with the sounds to the virtual mic. What you hear is set separately by **Monitor**; including your voice there needs headphones (speakers would feed back).
 - Live routing diagram: what plays, where it goes, level meters, real device names, and the input name Discord/Teams must select.
-- Global hotkeys: `Ctrl+Alt+1..9` play/stop the first 9 sounds, `Ctrl+Alt+0` stops all.
+- No global hotkeys (nothing is captured while other software has focus). Mic mute: 🎤 button (call, optional headphones too), voice "mute my mic", `sb.js micmute|micunmute`.
 
 ## Teams mention approval (local, free)
 Three cards: **Teams** (connection status + Run / Plugin buttons), **Alerts** (messages that mention you, newest first) and **Current call** (call name, a warning when your Teams mic is muted, and quick-play buttons for your reply samples). All settings are under *Advanced Teams settings*. The app attaches to a Chrome you start with its button (debug port 9222, own profile in `%APPDATA%\soundboard-mic\chrome-teams`), reads Teams **live captions** through `playwright-core`, and when an alias (Thib, Thibault, ...) is spoken by someone else it shows an always-on-top popup: **Approve** plays the first sample of the chosen *Reply folder*, other samples can be clicked, **Cancel** dismisses. Keys: `Ctrl+Alt+Enter` approve, `Ctrl+Alt+Backspace` cancel. Nothing is ever sent without approval. Cooldown and popup timeout are configurable; "Ignore my own name" uses your Teams display name. No model, no API, nothing leaves the PC.
@@ -87,5 +87,8 @@ The app's routing diagram confirms it: the yellow line should read `Discord/Team
 - Download only audio you have the right to use.
 
 ## Voice commands (local)
-Ctrl+Alt+V (or the 🎙 button) starts/stops recording the selected real mic → local Whisper (`%APPDATA%\soundboard-mic\whisper`: `Release\whisper-cli.exe` from whisper.cpp v1.8.2 + `ggml-base.bin`) → command parser (regex, Ollama fallback) → router → connector (`connectors/teams.js`; `connectors/discord.js` is a slot).
+The 🎙 button starts/stops recording the selected real mic → local Whisper (`%APPDATA%\soundboard-mic\whisper`: `Release\whisper-cli.exe` from whisper.cpp v1.8.2 + `ggml-base.bin`) → command parser (regex, Ollama fallback) → router → connector (`connectors/teams.js`; `connectors/discord.js` is a slot).
 Examples: "in the guignole chat say hello", "play MIAOU", "mute", "unmute", "leave", "join the daily meeting". Chat send, join and leave are read back (Windows voice, your headphones) and wait for a spoken "yes". Typed commands: the box under the button, or `node sb.js voice "text"`. Log: `voice.log`.
+
+## Teams on demand
+Teams/the Playwright plugin no longer start with the app (`teams.autoStart` false). The first action that needs Teams (chat send, brief, join, leave, mute) connects, and the app disconnects after 5 min idle. ▶ Run Teams still connects manually. Speech runs in `voice-server.js` (plain Node, 127.0.0.1:8795; sherpa-onnx cannot load inside Electron).

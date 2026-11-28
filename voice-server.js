@@ -1,0 +1,17 @@
+// Local speech service (plain Node, because sherpa-onnx's native addon cannot run inside Electron: "External buffers are not allowed").
+// POST /stt  body = WAV  -> { text }        POST /tts  body = { text } -> WAV (English, Kokoro)        GET /health
+// Loopback only by default. The same service can run on a mini-PC/server later: set voice.sttUrl / voice.ttsUrl in the app config and a shared token.
+const http = require('http'), fs = require('fs'), os = require('os'), path = require('path');
+const dataDir = process.argv[2] || path.join(process.env.APPDATA || os.homedir(), 'soundboard-mic'), port = +(process.argv[3] || 8795), host = process.env.SB_VOICE_HOST || '127.0.0.1', token = process.env.SB_VOICE_TOKEN || '';
+const stt = require('./stt.js'), tts = require('./tts.js');
+const body = req => new Promise((res, rej) => { const c = []; let n = 0; req.on('data', d => { n += d.length; if (n > 40e6) { rej(new Error('too large')); req.destroy(); } else c.push(d); }); req.on('end', () => res(Buffer.concat(c))); req.on('error', rej); });
+http.createServer(async (req, res) => {
+  try {
+    if (token && req.headers['x-sb-token'] !== token) { res.writeHead(401); return res.end(); }
+    if (req.method === 'GET' && req.url === '/health') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ ok: true, stt: stt.available(dataDir), tts: tts.available(dataDir) })); }
+    const tmp = path.join(os.tmpdir(), 'sbv-' + Date.now() + '-' + Math.random().toString(36).slice(2) + '.wav');
+    if (req.method === 'POST' && req.url === '/stt') { fs.writeFileSync(tmp, await body(req)); try { const text = await stt.transcribe(dataDir, tmp); res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ text })); } finally { fs.unlink(tmp, () => {}); } }
+    if (req.method === 'POST' && req.url === '/tts') { const { text } = JSON.parse((await body(req)).toString()); tts.synth(dataDir, String(text), tmp); const b = fs.readFileSync(tmp); fs.unlink(tmp, () => {}); res.writeHead(200, { 'content-type': 'audio/wav' }); return res.end(b); }
+    res.writeHead(404); res.end();
+  } catch (e) { res.writeHead(500, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: String(e.message).slice(0, 200) })); }
+}).listen(port, host, () => console.log('voice-server on ' + host + ':' + port));

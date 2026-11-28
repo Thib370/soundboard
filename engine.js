@@ -42,6 +42,8 @@ export class Engine {
   setGain(key, v) { this.gains.set(key, v); (this.byKey.get(key) || []).forEach(s => s._g && (s._g.gain.value = v)); }
   stop(key) { (this.byKey.get(key) || []).forEach(s => { try { s.stop(); } catch {} }); }
   stopAll() { [...this.active].forEach(s => { try { s.stop(); } catch {} }); }
+  /** Mute the real mic independently on the virtual-mic path (what the call hears) and/or the headphone sidetone. Samples are unaffected. */
+  setMicMute(toCall, toHeadphones) { this.micMuted = !!toCall; this.monMuted = !!toHeadphones; const f = (g, c, v) => g && g.gain.setTargetAtTime(v, c.currentTime, 0.01); f(this.micMuteG, this.micCtx, toCall ? 0 : 1); f(this.monMuteG, this.monCtx, toHeadphones ? 0 : 1); }
   // Real mic: `mix` sends it to the virtual mic; `hear` plays it in the headphones (sidetone). Independent toggles, one shared stream.
   async setMic(mix, hear, deviceId) {
     const seq = this.micSeq = (this.micSeq || 0) + 1;
@@ -54,7 +56,7 @@ export class Engine {
       if (seq !== this.micSeq) { s.getTracks().forEach(t => t.stop()); return; } // a newer call took over
       this.micStream = s; this.micStreamId = deviceId || '';
     }
-    if (mix) { this.micSrc = this.micCtx.createMediaStreamSource(this.micStream); this.micSrc.connect(this.mixGate); this.micSrc.connect(this.anIn); }
-    if (hear) { this.monSrc = this.monCtx.createMediaStreamSource(this.micStream); this.monSrc.connect(this.monCtx.destination); }
+    if (mix) { this.micSrc = this.micCtx.createMediaStreamSource(this.micStream); this.micMuteG = this.micCtx.createGain(); this.micMuteG.gain.value = this.micMuted ? 0 : 1; this.micSrc.connect(this.micMuteG); this.micMuteG.connect(this.mixGate); this.micMuteG.connect(this.anIn); }
+    if (hear) { this.monSrc = this.monCtx.createMediaStreamSource(this.micStream); this.monMuteG = this.monCtx.createGain(); this.monMuteG.gain.value = this.monMuted ? 0 : 1; this.monSrc.connect(this.monMuteG); this.monMuteG.connect(this.monCtx.destination); }
   }
 }

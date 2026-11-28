@@ -2,7 +2,23 @@
 const { spawn, execFile } = require('child_process'), fs = require('fs'), path = require('path');
 const norm = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
-function transcribe(dataDir, wavPath, lang, hint, fast) {
+let dataRef = null, vcfg = () => ({}), srv = null;
+const configure = (d, getCfg) => { dataRef = d; if (getCfg) vcfg = getCfg; };
+const base = () => String(vcfg().sttUrl || 'http://127.0.0.1:8795').replace(/\/$/, ''), tbase = () => String(vcfg().ttsUrl || vcfg().sttUrl || 'http://127.0.0.1:8795').replace(/\/$/, '');
+const hdr = () => vcfg().token ? { 'x-sb-token': vcfg().token } : {};
+/** Starts the local speech service (plain Node) unless a remote URL is configured or it already answers. */
+async function startServer(dir, nodeHint) {
+  const local = /^https?:\/\/(127\.0\.0\.1|localhost)/.test(base()); if (!local) return 'remote';
+  try { const r = await fetch(base() + '/health', { signal: AbortSignal.timeout(1500) }); if (r.ok) return 'running'; } catch {}
+  const cands = [nodeHint, 'D:\\DEV\\node26-13-1\\node.exe', 'node'].filter(Boolean); const node = cands.find(c => c === 'node' || fs.existsSync(c));
+  srv = spawn(node, [path.join(__dirname, 'voice-server.js'), dir, '8795'], { windowsHide: true, stdio: 'ignore' }); srv.on('error', () => { srv = null; }); srv.on('exit', () => { srv = null; }); return 'started';
+}
+const stopServer = () => { if (srv) { try { srv.kill(); } catch {} srv = null; } };
+async function transcribe(dataDir, wavPath, lang, hint, fast) {
+  try { const r = await fetch(base() + '/stt', { method: 'POST', headers: hdr(), body: fs.readFileSync(wavPath), signal: AbortSignal.timeout(20000) }); if (r.ok) { const t = (await r.json()).text; if (t) return t; } } catch (e) { console.error('Speech service unavailable, using Whisper:', e.message); } // best model first (Parakeet v3, ~0.1 s); Whisper stays as fallback
+  return transcribeWhisper(dataDir, wavPath, lang, hint, fast);
+}
+function transcribeWhisper(dataDir, wavPath, lang, hint, fast) {
   const dir = path.join(dataDir, 'whisper'), cli = path.join(dir, 'Release', 'whisper-cli.exe'), model = (fast ? ['ggml-base.bin'] : ['ggml-small.bin', 'ggml-base.bin']).map(f => path.join(dir, f)).find(f => fs.existsSync(f) && fs.statSync(f).size > 1e8) || path.join(dir, 'ggml-base.bin'), prompt = fast ? (hint || '') : 'Commands: envoie, dis, dans le chat, in the chat say, joue, play, mute, unmute, raccroche, leave, join. ' + (hint || '');
   if (!fs.existsSync(cli) || !fs.existsSync(model)) return Promise.reject(new Error('Whisper not installed in ' + dir));
   const run = l => new Promise((res, rej) => execFile(cli, ['-m', model, '-f', wavPath, '-l', l, '-nt', '-np', '--prompt', prompt], { windowsHide: true, timeout: 60000 }, (e, out) => e ? rej(e) : res(String(out).trim())));
@@ -23,6 +39,8 @@ function parse(text) {
   if ((m = n.match(/^(?:play|joue|lance|launch)\s+(?:the |le |la )?(.+)$/))) return { action: 'play', name: m[1].trim() };
   if (/\b(?:check|verifie|regarde|resume|brief|quoi de neuf|what.s new|anything new)\b.*\b(?:teams|messages?|mentions?|notifs?|notifications?)\b/.test(n) || /^(?:mon |my )?(?:brief|resume)$/.test(n)) return { action: 'brief' };
   if (/^(?:stop|arrete|silence)\b/.test(n)) return { action: 'stop' };
+  if (/^(?:un ?mute|unmute|reactive|active) (?:my |mon |ma |the |le )?(?:real )?(?:mic|micro|microphone)\b.*(?:app|soundboard|virtual|virtuel|call|appel)?/.test(n) && /^un/.test(n)) return { action: 'micunmute' };
+  if (/^(?:mute|coupe|couper) (?:my |mon |ma |the |le )?(?:real )?(?:mic|micro|microphone)\b/.test(n)) return { action: 'micmute' };
   if (/^(?:un ?mute|unmute|reactive|active (?:le )?(?:micro|mic))/.test(n)) return { action: 'unmute' };
   if (/^(?:mute|coupe|desactive|mets? (?:le )?(?:micro|mic) (?:en )?(?:muet|sourdine))/.test(n)) return { action: 'mute' };
   if (/^(?:leave|quit|quitte|raccroche|hang up)/.test(n)) return { action: 'leave' };
@@ -43,8 +61,13 @@ async function parseLLM(text, model, names, chats, url) {
 let q = Promise.resolve();
 /** Reads the text aloud on the default output (your headphones), queued. The text goes through an env var, never the command line. */
 function speak(text, wavOut) {
-  const ps = "Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; " + (wavOut ? "$s.SetOutputToWaveFile($env:SBOUT); " : '') + "$s.Speak($env:SBTEXT); $s.Dispose()";
-  const job = () => new Promise(res => { const p = spawn('powershell.exe', ['-NoProfile', '-Command', ps], { windowsHide: true, env: { ...process.env, SBTEXT: String(text).slice(0, 500), SBOUT: wavOut || '' }, stdio: 'ignore' }); p.on('exit', res); p.on('error', res); });
-  return (q = q.then(job));
+  const fr = /[àâçéèêëîïôùûüœ]/i.test(text) || /\b(le|la|les|des|un|une|je|tu|nous|vous|est|dans|pour|avec|bonjour|salut|oui|non|envoy\w*|merci)\b/i.test(text);
+  const run = (ps, env) => new Promise(res => { const p = spawn('powershell.exe', ['-NoProfile', '-Command', ps], { windowsHide: true, env: { ...process.env, ...env }, stdio: 'ignore' }); p.on('exit', res); p.on('error', res); });
+  const windows = () => run("Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; " + (fr ? "try { $s.SelectVoiceByHints('NotSet','NotSet',0,[Globalization.CultureInfo]'fr-FR') } catch {} ; " : '') + (wavOut ? "$s.SetOutputToWaveFile($env:SBOUT); " : '') + "$s.Speak($env:SBTEXT); $s.Dispose()", { SBTEXT: String(text).slice(0, 500), SBOUT: wavOut || '' });
+  const job = async () => { // English: Kokoro (natural, local); French or any failure: Windows voice (Hortense fr-FR)
+    if (!fr && dataRef) { try { const r = await fetch(tbase() + '/tts', { method: 'POST', headers: hdr(), body: JSON.stringify({ text: String(text).slice(0, 500) }), signal: AbortSignal.timeout(15000) }); if (!r.ok) throw new Error('tts ' + r.status); const f = wavOut || path.join(require('os').tmpdir(), 'sb-tts-' + Date.now() + '.wav'); fs.writeFileSync(f, Buffer.from(await r.arrayBuffer())); if (wavOut) return; await run("(New-Object Media.SoundPlayer $env:SBWAV).PlaySync()", { SBWAV: f }); fs.unlink(f, () => {}); return; } catch (e) { console.error('Kokoro failed:', e.message); } }
+    return windows();
+  };
+  return (q = q.then(job, job));
 }
-module.exports = { transcribe, parse, parseLLM, yesNo, speak };
+module.exports = { startServer, stopServer, configure, transcribe, parse, parseLLM, yesNo, speak };

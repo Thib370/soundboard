@@ -25,15 +25,12 @@ async function ensureYtdlp(force) {
 }
 function registerHotkeys(sounds) {
   globalShortcut.unregisterAll(); if (popup) popupKeys(true);
-  globalShortcut.register('Control+Alt+V', () => win.webContents.send('voice-toggle'));
-  globalShortcut.register('Control+Alt+0', () => win.webContents.send('stop'));
-  sounds.forEach((s, i) => { if (i < 9) globalShortcut.register('Control+Alt+' + (i + 1), () => win.webContents.send('play', s.id)); });
 }
 // ---- Teams mention popup (approve / cancel) ----
 const send = (ch, d) => win && !win.isDestroyed() && win.webContents.send(ch, d);
 let pending = null;
 function popupKeys(on) { for (const k of ['Control+Alt+Return', 'Control+Alt+Backspace']) globalShortcut.unregister(k);
-  if (on) { globalShortcut.register('Control+Alt+Return', () => choose(pending && pending.replies[0] ? pending.replies[0].id : null)); globalShortcut.register('Control+Alt+Backspace', () => choose(null)); } }
+  /* global hotkeys removed on purpose: nothing is captured while other software has focus (opt-in later) */ }
 function closePopup() { clearTimeout(popupTimer); popupKeys(false); pending = null; if (popup && !popup.isDestroyed()) popup.close(); popup = null; send('teams-popup', false); }
 function choose(id) { const p = pending; closePopup(); if (!p) return; send('teams-log', { t: Date.now(), msg: id ? 'Approved: ' + (p.replies.find(r => r.id === id) || {}).name : 'Cancelled', who: p.speaker }); if (id) send('play', id); }
 function showPopup(men) {
@@ -52,8 +49,9 @@ function showPopup(men) {
     popupKeys(true); popupTimer = setTimeout(() => choose(null), (t.timeout ?? 15) * 1000); send('teams-popup', true);
   } catch (e) { closePopup(); }
 }
-const teams = new Teams((ev, d) => { if (ev === 'status') send('teams-status', d); else if (ev === 'mention') showPopup(d); else if (ev === 'call') send('teams-call', d); });
-const router = createRouter({ getConnector: () => teams, speak: t => voice.speak(t), play: id => send('play', id), stop: () => send('stop'), sounds: () => load().sounds || [], status: s => { send('voice-status', s); try { fs.appendFileSync(path.join(data(), 'voice.log'), new Date().toISOString() + ' ' + s.state + ' ' + (s.msg || s.text || '') + '\n'); } catch {} }, model: (load().teams || {}).model, listen: () => send('voice-listen'), brief: () => runBrief(), llmUrl: () => (load().voice || {}).ollamaUrl });
+const teams = new Teams((ev, d) => { if (ev === 'status') send('teams-status', d); else if (ev === 'mention') showPopup(d); else if (ev === 'call') { teams.lastCall = d; send('teams-call', d); } });
+teams.cfgProvider = () => ({ ...(load().teams || {}), endpoint: 'http://127.0.0.1:9222', mode: 'bridge' });
+const router = createRouter({ getConnector: () => teams, speak: t => voice.speak(t), play: id => send('play', id), stop: () => send('stop'), sounds: () => load().sounds || [], status: s => { send('voice-status', s); try { fs.appendFileSync(path.join(data(), 'voice.log'), new Date().toISOString() + ' ' + s.state + ' ' + (s.msg || s.text || '') + '\n'); } catch {} }, model: (load().teams || {}).model, listen: () => send('voice-listen'), brief: () => runBrief(), micMute: v => send('mic-mute', v), llmUrl: () => (load().voice || {}).ollamaUrl });
 async function voiceAudio(buf) {
   try {
     const f = path.join(app.getPath('temp'), 'sb-voice-' + Date.now() + '.wav'); fs.writeFileSync(f, Buffer.from(buf));
@@ -95,13 +93,13 @@ if (process.argv.includes('--relaunched')) Atomics.wait(new Int32Array(new Share
 const gotLock = app.requestSingleInstanceLock(); if (!gotLock) app.quit();
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 app.whenReady().then(() => {
-  if (!gotLock) return;
+  if (!gotLock) return; voice.configure(data(), () => load().voice || {}); voice.startServer(data(), (load().voice || {}).node).then(s => jlog('speech service: ' + s));
   const bf = () => path.join(data(), 'bridge.json');
   bridge = startBridge({
     getCfg: () => { try { return { bridge: JSON.parse(fs.readFileSync(bf(), 'utf8')) }; } catch { return {}; } },
     saveCfg: c => { fs.mkdirSync(data(), { recursive: true }); const t = bf() + '.tmp'; fs.writeFileSync(t, JSON.stringify(c.bridge, null, 1)); fs.renameSync(t, bf()); },
     validId: id => load().sounds.some(s => s.id === id),
-    onCommand: c => c.t === 'stop' ? send('stop') : c.t === 'voice' ? router.handleText(c.text) : c.t === 'leave' ? teams.leave().then(r => send('teams-log', { t: Date.now(), msg: r }), e => send('teams-log', { t: Date.now(), msg: 'Leave failed: ' + e.message })) : c.t === 'mute' ? teams.setMute(c.muted).then(r => send('teams-log', { t: Date.now(), msg: r }), e => send('teams-log', { t: Date.now(), msg: 'Mute failed: ' + e.message })) : c.t === 'brief' ? runBrief() : c.t === 'join' ? joinAndPlay(c) : send('play', c.id),
+    onCommand: c => c.t === 'stop' ? send('stop') : c.t === 'micmute' ? send('mic-mute', !!c.muted) : c.t === 'voice' ? router.handleText(c.text) : c.t === 'leave' ? teams.leave().then(r => send('teams-log', { t: Date.now(), msg: r }), e => send('teams-log', { t: Date.now(), msg: 'Leave failed: ' + e.message })) : c.t === 'mute' ? teams.setMute(c.muted).then(r => send('teams-log', { t: Date.now(), msg: r }), e => send('teams-log', { t: Date.now(), msg: 'Mute failed: ' + e.message })) : c.t === 'brief' ? runBrief() : c.t === 'join' ? joinAndPlay(c) : send('play', c.id),
   });
   ipcMain.on('voice-audio', (_, buf) => voiceAudio(buf));
   ipcMain.on('voice-silence', () => router.cancel());
@@ -111,7 +109,7 @@ app.whenReady().then(() => {
   ipcMain.handle('bridge-rotate', () => bridge.rotate());
   ipcMain.handle('bridge-allow', (_, o) => bridge.allowOrigin(String(o).trim()));
   ipcMain.handle('teams-brief', () => { runBrief(); return true; });
-  ipcMain.handle('teams-connect', (_, c) => teams.connect(c));
+  ipcMain.handle('teams-connect', (_, c) => { teams.manual = true; return teams.connect(c); });
   ipcMain.handle('teams-disconnect', () => teams.disconnect());
   ipcMain.handle('app-restart', () => { app.relaunch({ args: process.argv.slice(1).filter(a => a !== '--relaunched').concat('--relaunched') }); app.quit(); return true; });
   ipcMain.handle('teams-config', (_, c) => { if (teams.cfg) teams.cfg = { ...teams.cfg, ...c }; });
@@ -135,6 +133,6 @@ app.whenReady().then(() => {
   ipcMain.handle('update-ytdlp', async () => { await ensureYtdlp(true); return true; });
   registerHotkeys(load().sounds || []);
 });
-app.on('before-quit', () => { try { teams.disconnect(); } catch {} try { bridge && bridge.stop(); } catch {} });
+app.on('before-quit', () => { try { voice.stopServer(); } catch {} try { teams.disconnect(); } catch {} try { bridge && bridge.stop(); } catch {} });
 app.on('will-quit', () => globalShortcut.unregisterAll());
 app.on('window-all-closed', () => app.quit());

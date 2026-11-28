@@ -8,7 +8,7 @@ const j = JSON.parse(fs.readFileSync(path.join(dir, 'bridge.json'))), cfg = JSON
 const [cmd, ...rest] = process.argv.slice(2);
 const flag = (n, d) => { const i = rest.indexOf('--' + n); return i < 0 ? d : rest[i + 1]; };
 const idOf = n => { const s = cfg.sounds.find(x => x.name.toLowerCase().includes(String(n).toLowerCase())); if (!s) { console.error('No sample matching ' + n); process.exit(2); } return s.id; };
-const msgs = { stop: { t: 'stop' }, mute: { t: 'mute', muted: true }, unmute: { t: 'mute', muted: false }, leave: { t: 'leave' }, brief: { t: 'brief' } };
+const msgs = { stop: { t: 'stop' }, mute: { t: 'mute', muted: true }, unmute: { t: 'mute', muted: false }, micmute: { t: 'micmute', muted: true }, micunmute: { t: 'micmute', muted: false }, leave: { t: 'leave' }, brief: { t: 'brief' } };
 let msg = msgs[cmd];
 if (cmd === 'voice') msg = { t: 'voice', text: rest.join(' ') };
 if (cmd === 'play') msg = { t: 'play', id: idOf(rest[0]) };

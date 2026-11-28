@@ -4,9 +4,10 @@
 <header id="bar"><div id="air" class="off"><label class="tog"><input type="checkbox" id="send"><span id="airTxt">MIC OFF</span></label><span id="airSub">Sounds stay in your headphones</span></div>
 <div class="row"> <label title="What you hear in your headphones. Independent of what the call receives. Use headphones, not speakers, when your voice is included.">Monitor <select id="monMode"><option value="off">Off</option><option value="sounds">Sounds only</option><option value="both">Sounds + my voice</option><option value="voice">My voice only</option></select></label>
  <label><input type="checkbox" id="mix"> Mix my real mic</label>
+ <button id="micMute" title="Mute your real mic towards the call (virtual mic). Sounds keep playing.">🎤 Mic: live</button> <label title="Also mute your voice in your own headphones"><input type="checkbox" id="muteHp"> headphones too</label>
  <button id="editTog" title="Show boost / move / rename / remove on each sound">✎ Edit</button>
 </div><p id="msg" class="msg"></p></header>
-<button id="stop" title="Esc or Ctrl+Alt+0">■ STOP</button>
+<button id="stop" title="Esc">■ STOP</button>
 <section id="tCards">
  <div class="card brief" id="briefCard"><h3>☀ Morning brief <button id="briefGo" class="mini">refresh</button></h3><div id="briefNote" class="hint">Click ▶ Run Teams to load it.</div><div id="briefSum"></div><div id="briefUnread" class="blist"></div><div id="briefMeet" class="blist"></div></div>
  <div class="card"><h3>Teams</h3><div id="tState" class="big">● Not connected</div><div id="tStatus2" class="hint"></div>
@@ -26,10 +27,10 @@
   <div class="node" id="nMic"><b>Virtual mic → Discord/Teams</b><span id="micName"></span><span id="discName" class="need"></span><i class="bar"><u id="mMic"></u></i></div>
   <div class="node" id="nMon"><b>Headphones</b><span id="monName"></span><i class="bar"><u id="mMon"></u></i></div></div>
 </section>
-<section id="voice"><div class="row"><button id="vBtn" title="Ctrl+Alt+V: press to start, press again to stop">🎙 Voice command</button><input id="vText" placeholder="or type: in the guignole chat say hello" maxlength="500"><button id="vSend">Run</button></div><div id="vYN" class="row" hidden><button id="vYes" class="run">✔ Yes (Enter)</button><button id="vNo">✖ No (Esc)</button></div><div id="vStatus" class="hint">Say: "in the guignole chat say hello", "play MIAOU", "mute", "unmute", "leave". Chat, join and leave ask for a spoken yes.</div></section>
+<section id="voice"><div class="row"><button id="vBtn" title="Press to start, press again to stop">🎙 Voice command</button><input id="vText" placeholder="or type: in the guignole chat say hello" maxlength="500"><button id="vSend">Run</button></div><div id="vYN" class="row" hidden><button id="vYes" class="run">✔ Yes (Enter)</button><button id="vNo">✖ No (Esc)</button></div><div id="vStatus" class="hint">Say: "in the guignole chat say hello", "play MIAOU", "mute", "unmute", "leave". Chat, join and leave ask for a spoken yes.</div></section>
 <section class="row" id="tabs"></section>
 <div id="grid"></div>
-<div id="gridEnd"></div><p class="hint">Hotkeys: Ctrl+Alt+1..9 play the first 9 sounds.</p>
+<div id="gridEnd"></div>
 <details id="setup"><summary>Setup, import &amp; folders</summary>
 <section class="row"><label>Volume <input type="range" id="vol" min="0" max="1" step="0.01" value="0.8"></label>
  <label>Virtual mic output <select id="micOut"></select></label>

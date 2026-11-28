@@ -2,7 +2,7 @@
 // listChats / sendMessage / join / leave / setMute. Irreversible actions (chat send, join, leave) always wait for a spoken "yes".
 const { parse, parseLLM, yesNo } = require('./voice.js');
 const short = n => { const p = String(n).split(' | ').map(x => x.trim()).filter(Boolean); return p.length > 1 ? p[1] : p[0] || ''; };
-function createRouter({ getConnector, speak, play, stop, sounds, status, model, listen, llmUrl, brief }) {
+function createRouter({ getConnector, speak, play, stop, sounds, status, model, listen, llmUrl, brief, micMute }) {
   let pending = null, retries = 0;
   // 60 s to answer, counted after the readback
   const ask = (label, run) => { retries = 0; pending = { run, label, exp: Date.now() + 120000 }; status({ state: 'confirm', msg: label }); return speak(label + ' Say yes or no.').then(() => { if (pending) { pending.exp = Date.now() + 60000; listen && listen(); } }); };
@@ -19,6 +19,7 @@ function createRouter({ getConnector, speak, play, stop, sounds, status, model, 
       case 'play': { const s = sounds().find(x => x.name.toLowerCase().includes(String(it.name).toLowerCase())); return s ? (play(s.id), status({ state: 'idle', msg: 'Playing ' + s.name })) : say('No sample named ' + it.name + '.'); }
       case 'brief': brief && brief(); return say('Checking Teams.');
       case 'stop': stop(); return status({ state: 'idle', msg: 'Stopped' });
+      case 'micmute': case 'micunmute': micMute && micMute(it.action === 'micmute'); return say(it.action === 'micmute' ? 'Mic muted.' : 'Mic live.');
       case 'mute': case 'unmute': return say(await c.setMute(it.action === 'mute'));
       case 'leave': return ask('Leave the call?', async () => say(await c.leave()));
       case 'join': return ask('Join ' + (it.target || 'the meeting') + '?', async () => { say('Joining.'); return say(await c.join(it.target || 'Daily meeting')); });

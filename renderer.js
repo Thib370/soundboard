@@ -52,7 +52,7 @@ async function init() {
   try { await eng.setMicSink($('micOut').value); await eng.setMonSink($('monOut').value); } catch (x) { say('Output device unavailable: ' + x.message); }
   for (const s of cfg.sounds) await loadSound(s);
   render(); tInit(); bridgeUi().catch(() => {}); pushState();
-  if (T().autoStart !== false) safeRun('bridge');
+  if (T().autoStart === true) safeRun('bridge'); // Teams connects on demand by default
   // Real mic mix is ON by default (sent to the virtual mic only, never to the headphones); saved choice wins.
   $('mix').checked = st.mix !== false; 
   if ($('mix').checked || voiceHeard()) try { await mic(); } catch (x) { $('mix').checked = false; $('monMode').value = soundsHeard() ? 'sounds' : 'off'; eng.monitor = soundsHeard(); say('Mic off: ' + x.message); }
@@ -66,6 +66,11 @@ $('micOut').onchange = async e => { try { await eng.setMicSink(e.target.value); 
 $('monOut').onchange = async e => { try { await eng.setMonSink(e.target.value); upd('monOut', e.target.value); } catch (x) { say('Output unavailable: ' + x.message); } };
 $('micIn').onchange = async e => { upd('micIn', e.target.value); if ($('mix').checked || voiceHeard()) await mic(); };
 const mic = () => eng.setMic($('mix').checked, voiceHeard(), $('micIn').value);
+let micMuted = false;
+const applyMute = () => { eng.setMicMute(micMuted, micMuted && $('muteHp').checked); const b = $('micMute'); b.textContent = micMuted ? '🔇 Mic: MUTED' : '🎤 Mic: live'; b.classList.toggle('on', micMuted); b.style.background = micMuted ? '#c0392b' : ''; b.style.color = micMuted ? '#fff' : ''; };
+$('micMute').onclick = () => { micMuted = !micMuted; applyMute(); };
+$('muteHp').onchange = applyMute;
+window.api.onMicMute && window.api.onMicMute(v => { micMuted = v === 'toggle' ? !micMuted : !!v; applyMute(); });
 $('mix').onchange = async e => { try { await mic(); upd('mix', e.target.checked); } catch (x) { say(x.message); e.target.checked = false; } };
 $('stop').onclick = () => eng.stopAll();
 $('add').onclick = async () => { for (const p of await window.api.pick()) await addSound(p.split(/[\\/]/).pop().replace(/\.[^.]+$/, ''), p); };
@@ -102,7 +107,7 @@ let runMode = 'cdp';
 const tcfg = () => ({ ...T(), endpoint: 'http://127.0.0.1:9222', mode: runMode });
 const tSave = () => { const t = T(); t.aliases = $('tAlias').value; t.bridgeToken = $('tToken').value.trim(); t.self = $('tMe').value; t.ignoreSelf = $('tSelf').checked; t.autoStart = $('tAuto').checked; t.listen = $('tListen').checked; t.replyFolder = $('tFolder').value; t.timeout = +$('tTimeout').value || 15; t.cooldown = +$('tCool').value || 30; save(); window.api.teamsConfig(tcfg()); };
 function tInit() {
-  const t = T(); $('tAlias').value = t.aliases; $('tToken').value = t.bridgeToken || ''; $('tMe').value = t.self || ''; $('tSelf').checked = t.ignoreSelf !== false; $('tAuto').checked = t.autoStart !== false; $('tListen').checked = !!t.listen; $('tTimeout').value = t.timeout; $('tCool').value = t.cooldown;
+  const t = T(); $('tAlias').value = t.aliases; $('tToken').value = t.bridgeToken || ''; $('tMe').value = t.self || ''; $('tSelf').checked = t.ignoreSelf !== false; $('tAuto').checked = t.autoStart === true; $('tListen').checked = !!t.listen; $('tTimeout').value = t.timeout; $('tCool').value = t.cooldown;
   $('tFolder').innerHTML = '<option value="">Unsorted</option>' + cfg.folders.map(f => `<option>${f.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</option>`).join(''); $('tFolder').value = t.replyFolder || '';
   ['tAuto', 'tAlias', 'tToken', 'tMe', 'tSelf', 'tListen', 'tFolder', 'tTimeout', 'tCool'].forEach(id => $(id).onchange = tSave);
 }

@@ -88,7 +88,7 @@ class Teams {
     this.out = ''; const grab = d => { this.out = (this.out + d).slice(-3000); }; this.proc.stdout.on('data', grab); this.proc.stderr.on('data', grab);
     const me = this.proc; this.proc.on('exit', () => { if (this.proc === me && this.mcp) { this.mcp = null; clearInterval(this.timer); this.set('disconnected', 'Plugin process stopped: ' + ((String(this.out).split('\n').map(s => s.trim()).filter(Boolean).find(l => /error|EADDR|not found|ENOENT|denied/i.test(l))) || String(this.out).trim().split('\n').pop() || 'no output').slice(0, 160)); } });
     this.mcp = new Mcp(`http://localhost:${port}/mcp`);
-    for (let i = 0; i < 40; i++) { if (!alive()) return false; try { await this.mcp.init(); if (!alive()) return false; this.tabOk = false; this.openedTeams = false; this.timer = setInterval(() => this.tick().catch(() => {}), 1000); return true; } catch { await new Promise(r => setTimeout(r, 1500)); if (!alive() || !this.proc || !this.mcp) break; } }
+    for (let i = 0; i < 40; i++) { if (!alive()) return false; try { await this.mcp.init(); if (!alive()) return false; this.tabOk = false; this.openedTeams = false; this.openTries = 0; this.timer = setInterval(() => this.tick().catch(() => {}), 1000); return true; } catch { await new Promise(r => setTimeout(r, 1500)); if (!alive() || !this.proc || !this.mcp) break; } }
     const lines = String(this.out || '').split('\n').map(s => s.trim()).filter(Boolean); const why = lines.find(l => /error|EADDR|not found|ENOENT|denied/i.test(l)) || lines.pop() || ''; await this.disconnect(); this.set('disconnected', 'Could not start the Playwright plugin' + (why ? ': ' + why.slice(0, 160) : ' (needs Node/npx and the extension in the browser)')); return false;
   }
   async bridgeLines() {
@@ -97,8 +97,8 @@ class Teams {
       const hit = list.split('\n').map(l => l.match(/^- (\d+):.*\(([^)\s]+)\)/)).find(m => m && re.test(m[2]));
       if (!this.mcp) return null;
       if (!hit) {
-        if (!this.openedTeams) { this.openedTeams = true; this.set('connected', 'No Teams tab: opening Teams in Brave…'); try { await this.mcp.call(/^- \d+:/m.test(list) ? 'browser_navigate' : 'browser_tabs', /^- \d+:/m.test(list) ? { url: 'https://teams.cloud.microsoft.mcas.ms/' } : { action: 'new', url: 'https://teams.cloud.microsoft.mcas.ms/' }); } catch {} return null; } // reuse the plugin's existing (blank) tab instead of opening another
-        this.set('connected', 'No Teams tab found in the plugin browser (sign in to Teams there)'); return null; }
+        if (!this.openedTeams || (this.openTries || 0) < 4 && Date.now() - (this.openAt || 0) > 8000) { this.openedTeams = true; this.openTries = (this.openTries || 0) + 1; this.openAt = Date.now(); this.set('connected', 'No Teams tab: opening Teams in Brave…'); try { await this.mcp.call(/^- \d+:/m.test(list) ? 'browser_navigate' : 'browser_tabs', /^- \d+:/m.test(list) ? { url: 'https://teams.cloud.microsoft.mcas.ms/' } : { action: 'new', url: 'https://teams.cloud.microsoft.mcas.ms/' }); } catch (e) { this.lastOpenErr = String(e.message).slice(0, 120); } return null; } // reuse the plugin's existing (blank) tab instead of opening another
+        this.set('connected', 'No Teams tab found in the plugin browser (sign in to Teams there)' + (this.lastOpenErr ? ' [' + this.lastOpenErr + ']' : '') + ' tabs=' + String(list).replace(/\s+/g, ' ').slice(0, 160)); return null; }
       const extra = list.split('\n').map(l => l.match(/^- (\d+):/)).filter(m => m && +m[1] !== +hit[1]).map(m => +m[1]).sort((a, b) => b - a);
       for (const i of extra) { try { await this.mcp.call('browser_tabs', { action: 'close', index: i }); } catch {} } // keep a single tab in the plugin session
       const l2 = extra.length ? await this.mcp.call('browser_tabs', { action: 'list' }) : list, h2 = l2.split('\n').map(l => l.match(/^- (\d+):.*\(([^)\s]+)\)/)).find(m => m && re.test(m[2]));
