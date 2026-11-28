@@ -219,7 +219,7 @@ async function vStart(auto) {
   if (vRec) return;
   try {
     const id = $('micIn').value, stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: id && id !== 'default' ? { exact: id } : undefined, echoCancellation: true, noiseSuppression: true } });
-    const ctx = new AudioContext(), src = ctx.createMediaStreamSource(stream), proc = ctx.createScriptProcessor(4096, 1, 1), chunks = [];
+    const ctx = new AudioContext(), src = ctx.createMediaStreamSource(stream), proc = ctx.createScriptProcessor(4096, 1, 1), vg = ctx.createGain(), chunks = []; vg.gain.value = cfg.settings.vcVol ?? 1;
     const r = { stream, ctx, proc, chunks, auto: !!auto, t0: Date.now(), floor: 0.01, speech: false, lastVoice: 0 };
     proc.onaudioprocess = e => {
       const d = new Float32Array(e.inputBuffer.getChannelData(0)); chunks.push(d);
@@ -228,7 +228,7 @@ async function vStart(auto) {
       else if (rms > Math.max(0.02, r.floor * 2)) { r.speech = true; r.lastVoice = now; }
       if (r.auto) { if (!r.speech && now - r.t0 > 7000) vStop(); else if (r.speech && now - r.lastVoice > 1000) vStop(); } // auto mode: give up after 7 s of silence, end 1 s after speech
     };
-    src.connect(proc); proc.connect(ctx.destination);
+    src.connect(vg); vg.connect(proc); proc.connect(ctx.destination);
     r.timer = setTimeout(vStop, auto ? 9000 : 12000); vRec = r; $('vBtn').classList.add('rec'); $('vBtn').textContent = '⏹ Listening… (click to stop)'; vStat(auto ? 'Listening for your answer…' : 'Listening…', 'thinking');
   } catch (e) { vStat('Mic error: ' + e.message); }
 }
@@ -288,3 +288,34 @@ function audioUi() {
   $('vmM').style.width = (s.vmOn === false ? 0 : parseFloat($('mMic').style.width) || 0) + '%'; $('hpM').style.width = (s.hpOn === false ? 0 : parseFloat($('mMon').style.width) || 0) + '%'; $('rcM').style.width = $('mIn').style.width;
 }
 setInterval(() => { try { audioUi(); } catch {} }, 150);
+
+// Graph wires: input cards -> output cards. Click a wire's dot to toggle that route.
+const NS = 'http://www.w3.org/2000/svg', WIRES = [
+  { from: 'cRc', to: 'cVm', chk: 'rcCall', t: .3, bad: () => micMuted || mixBlock, label: 'voice→call' },
+  { from: 'cRc', to: 'cHp', chk: 'rcHp', t: .3, label: 'voice→hp' },
+  { from: 'cSp', to: 'cVm', chk: 'spCall', t: .7, label: 'samples→call' },
+  { from: 'cSp', to: 'cHp', chk: 'spHp', t: .7, label: 'samples→hp' },
+  { from: 'cCa', to: 'cHp', chk: null, t: .5, label: 'call audio' }];
+function drawWires() {
+  const svg = $('wires'), box = $('aio').getBoundingClientRect(); if (!box.width || $('pAudio').hidden) return;
+  svg.replaceChildren();
+  for (const w of WIRES) {
+    const a = $(w.from).getBoundingClientRect(), b = $(w.to).getBoundingClientRect();
+    const x1 = a.right - box.left, y1 = a.top + a.height / 2 - box.top, x2 = b.left - box.left, y2 = b.top + b.height / 2 - box.top, dx = (x2 - x1) / 2;
+    const d = `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`, on = w.chk ? $(w.chk).checked : false, bad = on && w.bad && w.bad();
+    const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); p.setAttribute('class', bad ? 'w-bad' : on ? 'w-on' : 'w-off'); svg.append(p);
+    const t = w.t, m = 1 - t, px = m*m*m*x1 + 3*m*m*t*(x1+dx) + 3*m*t*t*(x2-dx) + t*t*t*x2, py = m*m*m*y1 + 3*m*m*t*y1 + 3*m*t*t*y2 + t*t*t*y2;
+    const c = document.createElementNS(NS, 'circle'); c.setAttribute('cx', px); c.setAttribute('cy', py); c.setAttribute('r', 10); c.setAttribute('stroke', bad ? '#dc2626' : on ? '#16a34a' : '#555'); svg.append(c);
+    const tx = document.createElementNS(NS, 'text'); tx.setAttribute('x', px); tx.setAttribute('y', py); tx.textContent = bad ? '!' : on ? '●' : '○'; svg.append(tx);
+    const title = document.createElementNS(NS, 'title'); title.textContent = w.label + (w.chk ? (on ? ': on (click to cut)' : ': off (click to connect)') : ': not available'); c.append(title);
+    if (w.chk) c.onclick = () => $(w.chk).click();
+  }
+}
+setInterval(() => { try { drawWires(); } catch {} }, 200);
+
+// Volume sliders on every card (0-150%), saved in settings.
+const SL = { rcVol: 'micVol', vcVol: 'vcVol', vmVol: 'vmVol', hpVol: 'hpVol' };
+const applyVols = () => { const s = cfg.settings; eng.vMic = s.micVol ?? 1; eng.vCall = s.vmVol ?? 1; eng.vHp = s.hpVol ?? 1; eng.setMicMute(micMuted, micMuted && $('muteHp').checked); applyOut(); };
+for (const [id, k] of Object.entries(SL)) { const el = $(id); el.oninput = () => { $(id + 'T').textContent = Math.round(el.value * 100) + '%'; cfg.settings[k] = +el.value; applyVols(); }; el.onchange = () => save(); }
+const initVols = () => { for (const [id, k] of Object.entries(SL)) { const v = cfg.settings[k] ?? 1; $(id).value = v; $(id + 'T').textContent = Math.round(v * 100) + '%'; } applyVols(); };
+const iv = setInterval(() => { if (cfg && cfg.settings) { clearInterval(iv); initVols(); } }, 100);

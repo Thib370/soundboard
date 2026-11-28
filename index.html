@@ -22,20 +22,21 @@
   <div class="node" id="nMon"><b>Headphones</b><span id="monName"></span><i class="bar"><u id="mMon"></u></i></div></div>
 </section>
 </div>
-<div id="pAudio" class="panel"><div id="aio">
+<div id="pAudio" class="panel"><div id="aio"><svg id="wires"></svg>
 <div class="acol"><h3>Inputs</h3>
  <div class="acard" id="cRc"><div class="ah"><b>🎤 Real mic</b><label class="sw"><input type="checkbox" id="rcOn"><span class="knob"></span></label></div><div class="as" id="rcName"></div><i class="bar"><u id="rcM"></u></i>
-  <div class="at"><label><input type="checkbox" id="rcCall"> → call</label><label><input type="checkbox" id="rcHp"> → headphones</label><button id="rcMute">🎤 live</button><button class="chg" data-pick="pkIn">change</button></div><div class="pick" id="pkIn" hidden></div><div class="warnline" id="rcWarn" hidden></div></div>
+  <div class="at"><label><input type="checkbox" id="rcCall"> → call</label><label><input type="checkbox" id="rcHp"> → headphones</label><label class="vl">vol <input type="range" id="rcVol" min="0" max="1.5" step="0.01" value="1"><em id="rcVolT">100%</em></label><button id="rcMute">🎤 live</button><button class="chg" data-pick="pkIn">change</button></div><div class="pick" id="pkIn" hidden></div><div class="warnline" id="rcWarn" hidden></div></div>
  <div class="acard" id="cSp"><div class="ah"><b>🔊 Samples</b><label class="sw"><input type="checkbox" id="spOn"><span class="knob"></span></label></div><div class="as" id="spName">idle</div>
   <div class="at"><label><input type="checkbox" id="spCall"> → call</label><label><input type="checkbox" id="spHp"> → headphones</label><label class="vl">vol <span id="volSlot"></span></label></div></div>
- <div class="acard" id="cVc"><div class="ah"><b>🎙 Voice assistant mic</b><label class="sw"><input type="checkbox" id="vcOn"><span class="knob"></span></label></div><div class="as" id="vcName"></div><div class="as" id="vcState"></div></div>
- <div class="acard off" id="cCa"><div class="ah"><b>🎧 Teams / call audio</b><label class="sw"><input type="checkbox" id="caOn" disabled><span class="knob"></span></label></div><div class="as">Not available yet: call audio is heard through Teams itself.</div></div>
+ <div class="acard" id="cVc"><div class="ah"><b>🎙 Voice assistant mic</b><label class="sw"><input type="checkbox" id="vcOn"><span class="knob"></span></label></div><div class="as" id="vcName"></div><div class="as" id="vcState"></div><div class="at"><label class="vl">vol <input type="range" id="vcVol" min="0" max="1.5" step="0.01" value="1"><em id="vcVolT">100%</em></label></div></div>
+ <div class="acard off" id="cCa"><div class="ah"><b>🎧 Teams / call audio</b><label class="sw"><input type="checkbox" id="caOn" disabled><span class="knob"></span></label></div><div class="as">Not available yet: call audio is heard through Teams itself.</div><div class="at"><label class="vl">vol <input type="range" disabled value="1" max="1.5" min="0" step="0.01"></label></div></div>
 </div>
+<div class="gap"></div>
 <div class="acol"><h3>Outputs</h3>
  <div class="acard" id="cVm"><div class="ah"><b>🎚 Virtual mic → Teams / Discord</b><label class="sw"><input type="checkbox" id="vmOn"><span class="knob"></span></label></div><div class="as" id="vmName"></div><div class="as need" id="vmHint"></div><i class="bar"><u id="vmM"></u></i>
-  <div class="at"><button class="chg" data-pick="pkVm">change</button></div><div class="pick" id="pkVm" hidden></div><p id="warn" class="warn" hidden>No virtual cable found (e.g. "CABLE Input"). Install VB-Cable, then restart. See README.</p></div>
+  <div class="at"><label class="vl">vol <input type="range" id="vmVol" min="0" max="1.5" step="0.01" value="1"><em id="vmVolT">100%</em></label><button class="chg" data-pick="pkVm">change</button></div><div class="pick" id="pkVm" hidden></div><p id="warn" class="warn" hidden>No virtual cable found (e.g. "CABLE Input"). Install VB-Cable, then restart. See README.</p></div>
  <div class="acard" id="cHp"><div class="ah"><b>🎧 Headphones</b><label class="sw"><input type="checkbox" id="hpOn"><span class="knob"></span></label></div><div class="as" id="hpName"></div><i class="bar"><u id="hpM"></u></i>
-  <div class="at"><button class="chg" data-pick="pkHp">change</button></div><div class="pick" id="pkHp" hidden></div></div>
+  <div class="at"><label class="vl">vol <input type="range" id="hpVol" min="0" max="1.5" step="0.01" value="1"><em id="hpVolT">100%</em></label><button class="chg" data-pick="pkHp">change</button></div><div class="pick" id="pkHp" hidden></div></div>
 </div></div></div>
 <div id="pSounds" class="panel" hidden><div class="row"><button id="editTog" title="Show boost / move / rename / remove on each sound">✎ Edit</button></div><section class="row" id="tabs"></section>
 <div id="grid"></div>
