@@ -62,7 +62,7 @@ class Assistant {
   async formCancel(sid, fid) { await this.oc('DELETE', `/api/session/${sid}/form/${fid}?message=` + encodeURIComponent('Cancelled by user')); }
   /** Voice/typed entry: answers a pending permission or question first, "stop" interrupts, anything else is a prompt. */
   async handle(text) {
-    const sid = this.sid || await this.create();
+    const sid = this.sid || await this.create(); this.notify('echo', text);
     if (this.pend && this.pend.sid === sid) {
       const p = this.pend;
       if (p.kind === 'perm') {

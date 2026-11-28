@@ -345,6 +345,8 @@ function asRender(s) {
       else if (p.type === 'tool') html.push('<div class="tool ' + ((p.state || {}).status === 'error' ? 'err' : (p.state || {}).status === 'completed' ? 'ok' : '') + '">⚙ ' + esc(toolLine(p)) + '</div>');
     }
   }
+  for (const e of asEcho) if (Date.now() - e.at < 90000 && !s.messages.some(m => m.type === 'user' && m.text === e.t)) html.push('<div class="bub me">' + esc(e.t) + '</div>'); // spoken/typed input shown at once
+  if (s.busy && !html.length) html.push('<p class="hint">…</p>');
   const sig = html.length + ':' + html.slice(-2).join('').length; if (sig !== asLast) { asLast = sig; box.innerHTML = html.join('') || '<p class="hint">No messages yet. Speak or type.</p>'; if (atBottom) box.scrollTop = box.scrollHeight; }
   asBusy = s.busy; $('asStat').textContent = s.busy ? '… working' : 'idle';
   const ask = $('asAsk'); ask.replaceChildren();
@@ -374,7 +376,7 @@ async function asOpen() {
   await asSessions(asSid);
 }
 document.querySelectorAll('.ntab').forEach(b => b.addEventListener('click', () => { const on = b.dataset.p === 'pAssistant'; if (on) asOpen(); else AS('active', { on: false }); }));
-setInterval(asPoll, 1500); window.api.onAsUpdate(() => asPoll());
+setInterval(asPoll, 1500); const asEcho = []; window.api.onAsUpdate((k, d) => { if (k === 'echo' && d) { asEcho.push({ t: d, at: Date.now() }); if (asEcho.length > 5) asEcho.shift(); asLast = ''; } asPoll(); });
 $('asSess').onchange = async () => { asSid = $('asSess').value; await AS('use', { sid: asSid }); asLast = ''; asPoll(); };
 $('asNew').onclick = async () => { try { asSid = await AS('create'); await asSessions(asSid); } catch (e) { say(e.message); } };
 $('asRen').onclick = async () => { const t = prompt('New title', $('asSess').selectedOptions[0]?.textContent || ''); if (t && asSid) { await AS('rename', { sid: asSid, title: t }).catch(e => say(e.message)); asSessions(asSid); } };

@@ -52,7 +52,7 @@ function showPopup(men) {
 const teams = new Teams((ev, d) => { if (ev === 'status') send('teams-status', d); else if (ev === 'mention') showPopup(d); else if (ev === 'call') { teams.lastCall = d; send('teams-call', d); } });
 teams.cfgProvider = () => ({ ...(load().teams || {}), endpoint: 'http://127.0.0.1:9222', mode: 'bridge' });
 const { Assistant } = require('./assistant.js'), { yesNo } = require('./voice.js');
-const assistant = new Assistant({ file: path.join(data(), 'assistant.json'), speak: t => voice.speak(t), listen: () => send('voice-listen'), notify: k => send('as-update', k), yesNo });
+const assistant = new Assistant({ file: path.join(data(), 'assistant.json'), speak: t => voice.speak(t), listen: () => send('voice-listen'), notify: (k, d) => send('as-update', k, d), yesNo });
 const router = createRouter({ agent: assistant,  getConnector: () => teams, speak: t => voice.speak(t), play: id => send('play', id), stop: () => send('stop'), sounds: () => load().sounds || [], status: s => { send('voice-status', s); try { fs.appendFileSync(path.join(data(), 'voice.log'), new Date().toISOString() + ' ' + s.state + ' ' + (s.msg || s.text || '') + '\n'); } catch {} }, model: (load().teams || {}).model, listen: () => send('voice-listen'), brief: () => runBrief(), micMute: v => send('mic-mute', v), llmUrl: () => (load().voice || {}).ollamaUrl });
 async function voiceAudio(buf) {
   try {
