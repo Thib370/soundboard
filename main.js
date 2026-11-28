@@ -126,7 +126,7 @@ app.whenReady().then(() => {
       case 'setGlossary': return trainer.setGlossary(a.g);
       case 'remove': return trainer.remove(String(a.id));
       case 'clear': return trainer.clear();
-      case 'export': { const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'], title: 'Export voice data to…' }); return r.canceled ? null : trainer.export(r.filePaths[0]); }
+      case 'export': { const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'], title: 'Export voice data to…' }); return r.canceled ? null : trainer.exportTo(r.filePaths[0]); }
       case 'enroll': return trainer.enroll();
       case 'enrolled': return trainer.enrolled();
       case 'selfScores': return trainer.selfScores();
