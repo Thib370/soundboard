@@ -2,7 +2,7 @@
 export class Engine {
   constructor() { this.micCtx = new AudioContext(); this.monCtx = new AudioContext();
     this.micGain = this.micCtx.createGain(); this.monGain = this.monCtx.createGain();
-    this.micBus = this.micCtx.createGain(); this.mixGate = this.micCtx.createGain(); this.mixGate.connect(this.micBus); this.micGain.connect(this.micBus); this.limiter = this.micCtx.createDynamicsCompressor(); this.limiter.threshold.value = -2; this.limiter.knee.value = 0; this.limiter.ratio.value = 20; this.limiter.attack.value = 0.002; this.limiter.release.value = 0.1; this.micBus.connect(this.limiter); this.micOutG = this.micCtx.createGain(); this.limiter.connect(this.micOutG); this.micOutG.connect(this.micCtx.destination); this.gains = new Map(); this.monOutG = this.monCtx.createGain(); this.monGain.connect(this.monOutG); this.monOutG.connect(this.monCtx.destination);
+    this.micBus = this.micCtx.createGain(); this.mixGate = this.micCtx.createGain(); this.mixGate.connect(this.micBus); this.micGain.connect(this.micBus); this.limiter = this.micCtx.createDynamicsCompressor(); this.limiter.threshold.value = -2; this.limiter.knee.value = 0; this.limiter.ratio.value = 20; this.limiter.attack.value = 0.002; this.limiter.release.value = 0.1; this.micBus.connect(this.limiter); this.micOutG = this.micCtx.createGain(); this.limiter.connect(this.micOutG); this.micOutG.connect(this.micCtx.destination); this.tapG = this.micCtx.createGain(); this.tapG.gain.value = 0; this.tapDest = this.micCtx.createMediaStreamDestination(); this.micOutG.connect(this.tapG); this.tapG.connect(this.tapDest); this.anTap = this.micCtx.createAnalyser(); this.anTap.fftSize = 512; this.tapG.connect(this.anTap); this.callMon = false; this.gains = new Map(); this.monOutG = this.monCtx.createGain(); this.monGain.connect(this.monOutG); this.monOutG.connect(this.monCtx.destination);
     const an = c => { const a = c.createAnalyser(); a.fftSize = 512; return a; };
     this.anMic = an(this.micCtx); this.anMon = an(this.monCtx); this.anIn = an(this.micCtx);
     this.micBus.connect(this.anMic); this.monGain.connect(this.anMon);
@@ -16,6 +16,13 @@ export class Engine {
   async setMonSink(id) { if (this.monCtx.setSinkId) await this.monCtx.setSinkId(id || ''); }
   /** Enable/disable a whole output (virtual mic / headphones) without touching routing. */
   setOutputs(call, hp) { this.micOutG.gain.setTargetAtTime(call ? (this.vCall ?? 1) : 0, this.micCtx.currentTime, 0.01); this.monOutG.gain.setTargetAtTime(hp ? (this.vHp ?? 1) : 0, this.monCtx.currentTime, 0.01); }
+  /** Call monitor: plays exactly what the virtual mic receives (after mix, mute, volume, limiter) on a chosen device. */
+  async setCallMonitor(on, vol, deviceId) {
+    this.callMon = !!on; this.tapG.gain.setTargetAtTime(on ? vol : 0, this.micCtx.currentTime, 0.01);
+    if (!this.tapEl) { this.tapEl = new Audio(); this.tapEl.srcObject = this.tapDest.stream; }
+    if (on) { if (deviceId !== null && this.tapEl.setSinkId) await this.tapEl.setSinkId(deviceId && deviceId !== 'default' ? deviceId : ''); await this.tapEl.play().catch(() => {}); } else this.tapEl.pause();
+    this.setMicMute(this.micMuted, this.monMuted);
+  }
   setVolume(v) { this.micGain.gain.value = v; this.monGain.gain.value = v; }
   async decode(key, bytes) { const b = await this.micCtx.decodeAudioData(bytes.slice(0)); this.buffers.set(key, b); return b; }
   level(an) { const d = new Uint8Array(an.fftSize); an.getByteTimeDomainData(d); let m = 0; for (const v of d) m = Math.max(m, Math.abs(v - 128)); return Math.min(1, m / 90); }
@@ -28,7 +35,7 @@ export class Engine {
     const buf = this.buffers.get(key); if (!buf) return;
     const targets = [];
     if (this.sendToMic) targets.push([this.micCtx, this.micGain]);
-    if (this.monitor) targets.push([this.monCtx, this.monGain]);
+    if (this.monitor && !this.callMon) targets.push([this.monCtx, this.monGain]);
     const set = new Set(); this.byKey.set(key, set);
     for (const [ctx, gain] of targets) {
       if (ctx.state === 'suspended') ctx.resume();
@@ -45,7 +52,7 @@ export class Engine {
   stop(key) { (this.byKey.get(key) || []).forEach(s => { try { s.stop(); } catch {} }); }
   stopAll() { [...this.active].forEach(s => { try { s.stop(); } catch {} }); }
   /** Mute the real mic independently on the virtual-mic path (what the call hears) and/or the headphone sidetone. Samples are unaffected. */
-  setMicMute(toCall, toHeadphones) { this.micMuted = !!toCall; this.monMuted = !!toHeadphones; const f = (g, c, v) => g && g.gain.setTargetAtTime(v, c.currentTime, 0.01); f(this.micMuteG, this.micCtx, toCall ? 0 : (this.vMic ?? 1)); f(this.monMuteG, this.monCtx, toHeadphones ? 0 : (this.vMic ?? 1)); }
+  setMicMute(toCall, toHeadphones) { this.micMuted = !!toCall; this.monMuted = !!toHeadphones; const f = (g, c, v) => g && g.gain.setTargetAtTime(v, c.currentTime, 0.01); f(this.micMuteG, this.micCtx, toCall ? 0 : (this.vMic ?? 1)); f(this.monMuteG, this.monCtx, (toHeadphones || this.callMon) ? 0 : (this.vMic ?? 1)); }
   // Real mic: `mix` sends it to the virtual mic; `hear` plays it in the headphones (sidetone). Independent toggles, one shared stream.
   async setMic(mix, hear, deviceId) {
     const seq = this.micSeq = (this.micSeq || 0) + 1;
@@ -59,6 +66,6 @@ export class Engine {
       this.micStream = s; this.micStreamId = deviceId || '';
     }
     if (mix) { this.micSrc = this.micCtx.createMediaStreamSource(this.micStream); this.micMuteG = this.micCtx.createGain(); this.micMuteG.gain.value = this.micMuted ? 0 : (this.vMic ?? 1); this.micSrc.connect(this.micMuteG); this.micMuteG.connect(this.mixGate); this.micMuteG.connect(this.anIn); }
-    if (hear) { this.monSrc = this.monCtx.createMediaStreamSource(this.micStream); this.monMuteG = this.monCtx.createGain(); this.monMuteG.gain.value = this.monMuted ? 0 : (this.vMic ?? 1); this.monSrc.connect(this.monMuteG); this.monMuteG.connect(this.monOutG); }
+    if (hear) { this.monSrc = this.monCtx.createMediaStreamSource(this.micStream); this.monMuteG = this.monCtx.createGain(); this.monMuteG.gain.value = (this.monMuted || this.callMon) ? 0 : (this.vMic ?? 1); this.monSrc.connect(this.monMuteG); this.monMuteG.connect(this.monOutG); }
   }
 }

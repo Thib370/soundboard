@@ -295,16 +295,17 @@ const NS = 'http://www.w3.org/2000/svg', WIRES = [
   { from: 'cRc', to: 'cHp', chk: 'rcHp', t: .3, label: 'voice→hp' },
   { from: 'cSp', to: 'cVm', chk: 'spCall', t: .7, label: 'samples→call' },
   { from: 'cSp', to: 'cHp', chk: 'spHp', t: .7, label: 'samples→hp' },
+  { from: 'cVm', to: 'cMon', chk: 'monOn', t: .5, loop: true, label: 'virtual mic→monitor' },
   { from: 'cCa', to: 'cHp', chk: null, t: .5, label: 'call audio' }];
 function drawWires() {
   const svg = $('wires'), box = $('aio').getBoundingClientRect(); if (!box.width || $('pAudio').hidden) return;
   svg.replaceChildren();
   for (const w of WIRES) {
     const a = $(w.from).getBoundingClientRect(), b = $(w.to).getBoundingClientRect();
-    const x1 = a.right - box.left, y1 = a.top + a.height / 2 - box.top, x2 = b.left - box.left, y2 = b.top + b.height / 2 - box.top, dx = (x2 - x1) / 2;
-    const d = `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`, on = w.chk ? $(w.chk).checked : false, bad = on && w.bad && w.bad();
+    const x1 = a.right - box.left, y1 = a.top + a.height / 2 - box.top, x2 = (w.loop ? b.right : b.left) - box.left, y2 = b.top + b.height / 2 - box.top, dx = w.loop ? 40 : (x2 - x1) / 2, dx2 = w.loop ? -40 : dx;
+    const d = `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx2},${y2} ${x2},${y2}`, on = w.chk ? $(w.chk).checked : false, bad = on && w.bad && w.bad();
     const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); p.setAttribute('class', bad ? 'w-bad' : on ? 'w-on' : 'w-off'); svg.append(p);
-    const t = w.t, m = 1 - t, px = m*m*m*x1 + 3*m*m*t*(x1+dx) + 3*m*t*t*(x2-dx) + t*t*t*x2, py = m*m*m*y1 + 3*m*m*t*y1 + 3*m*t*t*y2 + t*t*t*y2;
+    const t = w.t, m = 1 - t, px = m*m*m*x1 + 3*m*m*t*(x1+dx) + 3*m*t*t*(x2-dx2) + t*t*t*x2, py = m*m*m*y1 + 3*m*m*t*y1 + 3*m*t*t*y2 + t*t*t*y2;
     const c = document.createElementNS(NS, 'circle'); c.setAttribute('cx', px); c.setAttribute('cy', py); c.setAttribute('r', 10); c.setAttribute('stroke', bad ? '#dc2626' : on ? '#16a34a' : '#555'); svg.append(c);
     const tx = document.createElementNS(NS, 'text'); tx.setAttribute('x', px); tx.setAttribute('y', py); tx.textContent = bad ? '!' : on ? '●' : '○'; svg.append(tx);
     const title = document.createElementNS(NS, 'title'); title.textContent = w.label + (w.chk ? (on ? ': on (click to cut)' : ': off (click to connect)') : ': not available'); c.append(title);
@@ -319,3 +320,12 @@ const applyVols = () => { const s = cfg.settings; eng.vMic = s.micVol ?? 1; eng.
 for (const [id, k] of Object.entries(SL)) { const el = $(id); el.oninput = () => { $(id + 'T').textContent = Math.round(el.value * 100) + '%'; cfg.settings[k] = +el.value; applyVols(); }; el.onchange = () => save(); }
 const initVols = () => { for (const [id, k] of Object.entries(SL)) { const v = cfg.settings[k] ?? 1; $(id).value = v; $(id + 'T').textContent = Math.round(v * 100) + '%'; } applyVols(); };
 const iv = setInterval(() => { if (cfg && cfg.settings) { clearInterval(iv); initVols(); } }, 100);
+
+// Call monitor: hear what the virtual mic receives, on headphones or another device.
+const applyMon = async () => { const s = cfg.settings; try { await eng.setCallMonitor(!!s.monOn, s.monVol ?? 1, s.monDev || $('monOut').value); } catch (x) { say('Monitor: ' + x.message); } };
+$('monOn').onchange = e => { cfg.settings.monOn = e.target.checked; save(); applyMon(); $('cMon').classList.toggle('off', !e.target.checked); };
+$('monVol').oninput = e => { $('monVolT').textContent = Math.round(e.target.value * 100) + '%'; cfg.settings.monVol = +e.target.value; eng.tapG.gain.value = cfg.settings.monOn ? +e.target.value : 0; };
+$('monVol').onchange = () => save();
+$('monSel').onchange = e => { cfg.settings.monDev = e.target.value; save(); applyMon(); };
+const iv2 = setInterval(async () => { if (!cfg || !cfg.settings) return; clearInterval(iv2); const { outputs } = await eng.devices(); fill($('monSel'), outputs, cfg.settings.monDev); $('monSel').options[0].textContent = 'Same as headphones'; $('monOn').checked = !!cfg.settings.monOn; $('monVol').value = cfg.settings.monVol ?? 1; $('monVolT').textContent = Math.round($('monVol').value * 100) + '%'; $('cMon').classList.toggle('off', !cfg.settings.monOn); applyMon(); }, 150);
+setInterval(() => { if (!cfg) return; const s = cfg.settings, dev = s.monDev ? ($('monSel').selectedOptions[0]?.textContent || '') : optName($('monOut')); $('monName2').textContent = s.monOn ? 'plays on: ' + dev : 'off'; $('monWarn').textContent = s.monOn && isCable(dev) ? 'Device is a cable: feedback risk' : ''; $('monM').style.width = (s.monOn ? eng.level(eng.anTap) * 100 : 0) + '%'; }, 150);
