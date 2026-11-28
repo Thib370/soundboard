@@ -115,7 +115,7 @@ app.whenReady().then(() => {
   ipcMain.handle('tr', async (_, k, a = {}) => {
     switch (k) {
       case 'sentences': return trainer.sentences();
-      case 'save': return trainer.save({ lang: a.lang, text: a.text, wav: a.wav });
+      case 'save': return trainer.save({ lang: a.lang, text: a.text, wav: a.wav, peak: a.peak, zcr: a.zcr });
       case 'records': return trainer.records().slice(-40).reverse();
       case 'scores': return trainer.scores();
       case 'compare': return trainer.compare();

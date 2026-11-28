@@ -16,4 +16,6 @@ http.createServer(async (req, res) => {
     if (req.method === 'POST' && req.url === '/tts') { const { text } = JSON.parse((await body(req)).toString()); tts.synth(dataDir, String(text), tmp); const b = fs.readFileSync(tmp); fs.unlink(tmp, () => {}); res.writeHead(200, { 'content-type': 'audio/wav' }); return res.end(b); }
     res.writeHead(404); res.end();
   } catch (e) { res.writeHead(500, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: String(e.message).slice(0, 200) })); }
-}).listen(port, host, () => console.log('voice-server on ' + host + ':' + port));
+}).listen(port, host, () => { console.log('voice-server on ' + host + ':' + port);
+  // warm up the language-aware engines so the first real command is fast
+  setTimeout(async () => { try { const w = path.join(os.tmpdir(), 'sbv-warm.wav'), n = 16000, b = Buffer.alloc(44 + n * 2); b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(16000, 24); b.writeUInt32LE(32000, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 2, 40); fs.writeFileSync(w, b); for (const [e, l] of [['cohere', 'fr'], ['cohere', 'en']]) await stt.transcribe(dataDir, w, e, l).catch(() => {}); fs.unlink(w, () => {}); console.log('warm'); } catch {} }, 1500); });

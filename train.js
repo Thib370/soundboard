@@ -12,6 +12,7 @@ function wer(ref, hyp) {
   for (let i = 1; i <= r.length; i++) for (let j = 1; j <= h.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (r[i - 1] === h[j - 1] ? 0 : 1));
   return d[r.length][h.length] / r.length;
 }
+const lev = (a, b) => { const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]); for (let j = 1; j <= b.length; j++) d[0][j] = j; for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length]; };
 const cos = (a, b) => { let s = 0, x = 0, y = 0; for (let i = 0; i < a.length; i++) { s += a[i] * b[i]; x += a[i] * a[i]; y += b[i] * b[i]; } return s / (Math.sqrt(x * y) || 1); };
 function create({ dir, engines, embed }) {
   const wavDir = path.join(dir, 'wav'), ds = path.join(dir, 'dataset.jsonl'), gl = path.join(dir, 'glossary.json'), vp = path.join(dir, 'voiceprint.json'), st = path.join(dir, 'settings.json');
@@ -20,12 +21,17 @@ function create({ dir, engines, embed }) {
   const writeAll = rs => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(ds, rs.map(r => JSON.stringify(r)).join('\n') + (rs.length ? '\n' : '')); };
   const api = {
     sentences: () => { const done = new Set(records().filter(r => r.cap === 2).map(r => r.lang + '|' + r.text) ); /* only clean recordings count: pre-fix ones stay as the "before" benchmark */ const out = []; for (let i = 0; i < 30; i++) for (const l of ['fr', 'en']) out.push({ lang: l, text: SENT[l][i], done: done.has(l + '|' + SENT[l][i]) }); return out; },
-    settings: () => ({ engine: 'turbo', voiceprint: false, threshold: 0.45, ...rj(st, {}) }),
+    settings: () => ({ engine: 'cohere', voiceprint: false, threshold: 0.45, ...rj(st, {}) }),
     setSettings: p => { const s = { ...api.settings(), ...p }; wj(st, s); return s; },
     glossary: () => rj(gl, {}),
     setGlossary: g => { const o = {}; for (const [k, v] of Object.entries(g || {})) { const a = String(k).trim().slice(0, 60), b = String(v).trim().slice(0, 60); if (a && b && norm(a) !== norm(b)) o[a] = b; } wj(gl, o); return o; },
     /** Applies the personal glossary (heard -> meant, whole words, case-insensitive). */
-    apply: text => { let t = String(text); for (const [a, b] of Object.entries(api.glossary())) t = t.replace(new RegExp('(?<![\\p{L}\\p{N}])' + a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\p{L}\\p{N}])', 'giu'), b); return t; },
+    /** Command memory: whole-phrase corrections learned from training (what the engines heard for a short command -> the command), then close matches (<=30% of the letters) to a known short command. */
+    phrases() { const rs = records().filter(r => r.cap === 2); const key = rs.length + ':' + (rs[rs.length - 1] || {}).id; if (api._pk === key) return api._pm; const m = new Map(), bad = new Set(), cmds = new Map();
+      for (const r of rs) { if (norm(r.text).split(' ').length > 6) continue; cmds.set(norm(r.text), r.text); for (const x of Object.values(r.results || {})) { const h = norm(x.text); if (!h || h === norm(r.text)) continue; if (m.has(h) && m.get(h) !== r.text) bad.add(h); else m.set(h, r.text); } }
+      bad.forEach(h => m.delete(h)); api._pk = key; api._pm = { m, cmds }; return api._pm; },
+    corrected(text) { const n = norm(text); if (!n) return text; const { m, cmds } = api.phrases(); if (m.has(n)) return m.get(n); if (n.split(' ').length <= 5) { let best = null, bd = 9; for (const [c, orig] of cmds) { const d = lev(n, c); if (d < bd) { bd = d; best = orig; } } if (best && bd <= Math.floor(norm(best).length * 0.3) && bd > 0) return best; } return text; },
+    apply: text => { text = api.corrected(text); let t = String(text); for (const [a, b] of Object.entries(api.glossary())) t = t.replace(new RegExp('(?<![\\p{L}\\p{N}])' + a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\p{L}\\p{N}])', 'giu'), b); return t; },
     hint: () => Object.values(api.glossary()).join(', '),
     async save({ lang, text, wav, peak, zcr }) {
       if (!SENT[lang] || !SENT[lang].includes(text)) throw new Error('unknown sentence'); fs.mkdirSync(wavDir, { recursive: true });

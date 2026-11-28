@@ -63,9 +63,17 @@ async function transcribe(dataDir, wavPath, lang, hint, fast) {
 }
 async function transcribeClean(dataDir, wavPath, lang, hint, fast) {
   const h = [hint, extraHint()].filter(Boolean).join(' '), chosen = vcfg().engine || 'turbo';
+  // Language-aware engines (cohere, canary) need the language: Whisper turbo detects it (French/English only), then the chosen engine transcribes.
+  let det = null; const needsLang = id => id === 'cohere' || id === 'canary';
+  const detect = async () => { if (det) return det; if (lang && lang !== 'auto') return (det = { lang, text: '' }); if (!fs.existsSync(wsModel(dataDir))) return (det = { lang: 'fr', text: '' });
+    let r = await wsCall(wavPath, '', h); if (!/^(english|french)$/i.test(r.lang) || r.p < 0.6) { const [fr, en] = await Promise.all([wsCall(wavPath, 'fr', h), wsCall(wavPath, 'en', h)]); r = fr.conf >= en.conf ? { ...fr, lang: 'french' } : { ...en, lang: 'english' }; }
+    return (det = { lang: /^fr/i.test(r.lang) ? 'fr' : 'en', text: r.text }); };
   for (const id of [...new Set([chosen, 'turbo', 'parakeet'])]) {
     if (id === 'turbo' && !fs.existsSync(wsModel(dataDir))) continue;
-    try { const t = await engineRun(id, dataDir, wavPath, id === 'turbo' ? lang : (lang && lang !== 'auto' ? lang : 'fr'), h); if (HALLU.test(t.trim())) return ''; if (t && !/^\W*$/.test(t)) return post(t); } catch (e) { console.error('Engine ' + id + ' failed:', e.message); }
+    try {
+      let t; if (needsLang(id)) { const d = await detect(); t = await engineRun(id, dataDir, wavPath, d.lang, h); } else if (id === 'turbo') { const d = await detect(); t = d.text || await engineRun('turbo', dataDir, wavPath, d.lang, h); } else t = await engineRun(id, dataDir, wavPath, lang && lang !== 'auto' ? lang : 'fr', h);
+      if (HALLU.test(String(t).trim())) return ''; if (t && !/^\W*$/.test(t)) return post(t);
+    } catch (e) { console.error('Engine ' + id + ' failed:', e.message); }
   }
   return post(await transcribeWhisper(dataDir, wavPath, lang, hint, fast));
 }
