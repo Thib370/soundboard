@@ -57,6 +57,11 @@ async function engineList(dataDir) {
 }
 async function transcribe(dataDir, wavPath, lang, hint, fast) {
   try { const b = fs.readFileSync(wavPath); let pk = 0; for (let i = 44; i + 1 < b.length; i += 2) { const s = Math.abs(b.readInt16LE(i)); if (s > pk) pk = s; } if (pk < 400) return ''; } catch {} // essentially silent: nothing to transcribe (models invent text on silence)
+  let tmpClean = null; // Silero VAD: nobody spoke -> nothing; otherwise only the speech goes to the model (no invented text on noise/silence)
+  try { const r = await fetch(base() + '/vad', { method: 'POST', headers: hdr(), body: fs.readFileSync(wavPath), signal: AbortSignal.timeout(8000) }); if (r.ok) { if (/json/.test(r.headers.get('content-type') || '')) return ''; tmpClean = path.join(require('os').tmpdir(), 'sb-vad-' + Date.now() + '.wav'); fs.writeFileSync(tmpClean, Buffer.from(await r.arrayBuffer())); wavPath = tmpClean; } } catch {}
+  try { return await transcribeClean(dataDir, wavPath, lang, hint, fast); } finally { if (tmpClean) fs.unlink(tmpClean, () => {}); }
+}
+async function transcribeClean(dataDir, wavPath, lang, hint, fast) {
   const h = [hint, extraHint()].filter(Boolean).join(' '), chosen = vcfg().engine || 'turbo';
   for (const id of [...new Set([chosen, 'turbo', 'parakeet'])]) {
     if (id === 'turbo' && !fs.existsSync(wsModel(dataDir))) continue;

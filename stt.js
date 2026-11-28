@@ -29,4 +29,19 @@ function embed(dataDir, wavPath) {
   sherpa ||= require('sherpa-onnx-node'); ex ||= new sherpa.SpeakerEmbeddingExtractor({ model: spkModel(dataDir), numThreads: 2, debug: 0, provider: 'cpu' });
   const w = sherpa.readWave(wavPath), s = ex.createStream(); s.acceptWaveform({ sampleRate: w.sampleRate, samples: w.samples }); return Array.from(ex.compute(s));
 }
-module.exports = { transcribe, available, list, embed, spkAvailable };
+// Voice activity detection (Silero): keeps only the speech of a clip; empty result = nobody spoke (no invented text, no wasted decode)
+const vadModel = dataDir => path.join(dataDir, 'models', 'silero_vad.onnx');
+const vadAvailable = dataDir => fs.existsSync(vadModel(dataDir)) && fs.statSync(vadModel(dataDir)).size > 1e5;
+/** Returns { speech: Float32Array|null, seconds, total } : speech segments joined with 0.15 s gaps, padded 0.3 s each side. */
+function vad(dataDir, wavPath) {
+  sherpa ||= require('sherpa-onnx-node'); const w = sherpa.readWave(wavPath); if (w.sampleRate !== 16000) throw new Error('16 kHz wav expected');
+  const v = new sherpa.Vad({ sileroVad: { model: vadModel(dataDir), threshold: 0.5, minSilenceDuration: 0.35, minSpeechDuration: 0.2, windowSize: 512, maxSpeechDuration: 25 }, sampleRate: 16000, numThreads: 1, provider: 'cpu', debug: 0 }, 30);
+  const s = w.samples; for (let i = 0; i < s.length; i += 512) v.acceptWaveform(s.subarray(i, Math.min(i + 512, s.length))); v.flush();
+  const segs = []; while (!v.isEmpty()) { const f = v.front(); segs.push({ start: f.start, samples: f.samples }); v.pop(); }
+  if (!segs.length) return { speech: null, seconds: 0, total: s.length / 16000 };
+  const pad = 4800, gap = new Float32Array(2400), parts = [new Float32Array(pad)]; segs.forEach((g, i) => { if (i) parts.push(gap); parts.push(g.samples); }); parts.push(new Float32Array(pad));
+  const n = parts.reduce((a, p) => a + p.length, 0), out = new Float32Array(n); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; }
+  return { speech: out, seconds: segs.reduce((a, g) => a + g.samples.length, 0) / 16000, total: s.length / 16000 };
+}
+function vadWav(dataDir, wavPath, outPath) { const r = vad(dataDir, wavPath); if (!r.speech) return { ...r, speech: null }; sherpa.writeWave(outPath, { samples: r.speech, sampleRate: 16000 }); return { seconds: r.seconds, total: r.total, file: outPath }; }
+module.exports = { transcribe, available, list, embed, spkAvailable, vadAvailable, vadWav };
