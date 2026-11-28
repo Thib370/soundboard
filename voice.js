@@ -41,6 +41,7 @@ async function whisperTurbo(wavPath, lang, hint) {
   return r.text;
 }
 async function transcribe(dataDir, wavPath, lang, hint, fast) {
+  try { const b = fs.readFileSync(wavPath); let pk = 0; for (let i = 44; i + 1 < b.length; i += 2) { const s = Math.abs(b.readInt16LE(i)); if (s > pk) pk = s; } if (pk < 400) return ''; } catch {} // essentially silent: nothing to transcribe (models invent text on silence)
   if (fs.existsSync(wsModel(dataDir))) { try { const t = await whisperTurbo(wavPath, lang, hint); if (HALLU.test(t.trim())) return ''; if (t && !/^\W*$/.test(t)) return t; } catch (e) { console.error('Whisper turbo unavailable:', e.message); } }
   return transcribeFallback(dataDir, wavPath, lang, hint, fast);
 }
