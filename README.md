@@ -92,3 +92,6 @@ Examples: "in the guignole chat say hello", "play MIAOU", "mute", "unmute", "lea
 
 ## Teams on demand
 Teams/the Playwright plugin no longer start with the app (`teams.autoStart` false). The first action that needs Teams (chat send, brief, join, leave, mute) connects, and the app disconnects after 5 min idle. ▶ Run Teams still connects manually. Speech runs in `voice-server.js` (plain Node, 127.0.0.1:8795; sherpa-onnx cannot load inside Electron).
+
+## Speech-to-text engine
+Primary: whisper.cpp `whisper-server` (CUDA build, `ggml-large-v3-turbo-q5_0`, port 8796, GPU) with a prompt for a French speaker (FR/EN, accented English) + the vocabulary hint. Fallbacks: Parakeet v3 (`voice-server.js`), then Whisper small/base CLI. Files in `%APPDATA%\soundboard-mic\whisper\` (`cuda\Release\whisper-server.exe`). First launch after a CUDA update can take ~45 s (JIT).

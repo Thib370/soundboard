@@ -98,7 +98,7 @@ if (process.argv.includes('--relaunched')) Atomics.wait(new Int32Array(new Share
 const gotLock = app.requestSingleInstanceLock(); if (!gotLock) app.quit();
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 app.whenReady().then(() => {
-  if (!gotLock) return; voice.configure(data(), () => load().voice || {}); voice.startServer(data(), (load().voice || {}).node).then(s => jlog('speech service: ' + s));
+  if (!gotLock) return; voice.configure(data(), () => load().voice || {}); voice.startServer(data(), (load().voice || {}).node).then(s => jlog('speech service: ' + s)); voice.startWhisper(data()).then(s => jlog('whisper turbo: ' + s));
   const bf = () => path.join(data(), 'bridge.json');
   bridge = startBridge({
     getCfg: () => { try { return { bridge: JSON.parse(fs.readFileSync(bf(), 'utf8')) }; } catch { return {}; } },

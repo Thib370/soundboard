@@ -13,8 +13,28 @@ async function startServer(dir, nodeHint) {
   const cands = [nodeHint, 'D:\\DEV\\node26-13-1\\node.exe', 'node'].filter(Boolean); const node = cands.find(c => c === 'node' || fs.existsSync(c));
   srv = spawn(node, [path.join(__dirname, 'voice-server.js'), dir, '8795'], { windowsHide: true, stdio: 'ignore' }); srv.on('error', () => { srv = null; }); srv.on('exit', () => { srv = null; }); return 'started';
 }
-const stopServer = () => { if (srv) { try { srv.kill(); } catch {} srv = null; } };
+const stopServer = () => { stopWhisper(); if (srv) { try { srv.kill(); } catch {} srv = null; } };
+const WS_PORT = 8796; let wsrv = null;
+const wsDir = d => path.join(d, 'whisper'), wsExe = d => path.join(wsDir(d), 'cuda', 'Release', 'whisper-server.exe'), wsModel = d => path.join(wsDir(d), 'ggml-large-v3-turbo-q5_0.bin');
+/** Persistent Whisper large-v3-turbo (GPU, CUDA build): far better than Parakeet/small on accented English and mixed FR/EN. */
+async function startWhisper(dataDir) {
+  if (!fs.existsSync(wsExe(dataDir)) || !fs.existsSync(wsModel(dataDir))) return 'missing';
+  try { const r = await fetch(`http://127.0.0.1:${WS_PORT}/`, { signal: AbortSignal.timeout(1000) }); if (r) return 'running'; } catch {}
+  wsrv = spawn(wsExe(dataDir), ['-m', wsModel(dataDir), '--host', '127.0.0.1', '--port', String(WS_PORT), '-l', 'auto'], { windowsHide: true, stdio: 'ignore', cwd: path.dirname(wsExe(dataDir)) });
+  wsrv.on('error', () => { wsrv = null; }); wsrv.on('exit', () => { wsrv = null; }); return 'started';
+}
+const stopWhisper = () => { if (wsrv) { try { wsrv.kill(); } catch {} wsrv = null; } };
+const DEFAULT_PROMPT = 'Voice commands from a French speaker, in French or in English with a French accent. Teams, chat, Guignols, Thibault.';
+async function whisperTurbo(wavPath, lang, hint) {
+  const fd = new FormData(); fd.append('file', new Blob([fs.readFileSync(wavPath)]), 'a.wav'); fd.append('response_format', 'json'); fd.append('temperature', '0'); fd.append('prompt', (hint ? hint + ' ' : '') + DEFAULT_PROMPT); if (lang && lang !== 'auto') fd.append('language', lang);
+  const r = await fetch(`http://127.0.0.1:${WS_PORT}/inference`, { method: 'POST', body: fd, signal: AbortSignal.timeout(30000) }); if (!r.ok) throw new Error('whisper ' + r.status);
+  return String((await r.json()).text || '').replace(/\s+/g, ' ').trim();
+}
 async function transcribe(dataDir, wavPath, lang, hint, fast) {
+  if (fs.existsSync(wsModel(dataDir))) { try { const t = await whisperTurbo(wavPath, lang, hint); if (t && !/^\W*$/.test(t)) return t; } catch (e) { console.error('Whisper turbo unavailable:', e.message); } }
+  return transcribeFallback(dataDir, wavPath, lang, hint, fast);
+}
+async function transcribeFallback(dataDir, wavPath, lang, hint, fast) {
   try { const r = await fetch(base() + '/stt', { method: 'POST', headers: hdr(), body: fs.readFileSync(wavPath), signal: AbortSignal.timeout(20000) }); if (r.ok) { const t = (await r.json()).text; if (t) return t; } } catch (e) { console.error('Speech service unavailable, using Whisper:', e.message); } // best model first (Parakeet v3, ~0.1 s); Whisper stays as fallback
   return transcribeWhisper(dataDir, wavPath, lang, hint, fast);
 }
@@ -74,4 +94,4 @@ function speak(text, wavOut) {
   };
   return (q = q.then(job, job));
 }
-module.exports = { stopSpeaking, startServer, stopServer, configure, transcribe, parse, parseLLM, yesNo, speak };
+module.exports = { startWhisper, stopSpeaking, startServer, stopServer, configure, transcribe, parse, parseLLM, yesNo, speak };
