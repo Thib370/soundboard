@@ -118,6 +118,7 @@ app.whenReady().then(() => {
       case 'save': return trainer.save({ lang: a.lang, text: a.text, wav: a.wav });
       case 'records': return trainer.records().slice(-40).reverse();
       case 'scores': return trainer.scores();
+      case 'compare': return trainer.compare();
       case 'settings': return trainer.settings();
       case 'setSettings': return trainer.setSettings({ ...(typeof a.engine === 'string' ? { engine: a.engine } : {}), ...(typeof a.voiceprint === 'boolean' ? { voiceprint: a.voiceprint } : {}), ...(typeof a.threshold === 'number' ? { threshold: Math.max(0.1, Math.min(0.9, a.threshold)) } : {}) });
       case 'engines': return voice.engineList(data());

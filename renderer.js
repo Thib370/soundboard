@@ -1,4 +1,5 @@
 import { Engine } from './engine.js';
+import { toWav, micConstraints } from './pcm.mjs';
 const mark = () => { document.querySelectorAll('#grid .snd').forEach(d => { const p = d.querySelector('.play'), on = eng.isPlaying(p.dataset.id); p.classList.toggle('on', on); d.querySelector('.stopone').hidden = !on; }); document.querySelectorAll('#callPad .play').forEach(b => b.classList.toggle('on', eng.isPlaying(b.dataset.id))); };
 const $ = id => document.getElementById(id), eng = new Engine(); eng.onChange = () => { mark(); pushState(); };
 let cfg = { sounds: [], settings: {} };
@@ -218,7 +219,7 @@ async function vStart(auto) {
   if (cfg.settings.voiceOn === false) return say('Voice assistant mic is disabled (Audio tab)');
   if (vRec) return;
   try {
-    const id = $('micIn').value, stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: id && id !== 'default' ? { exact: id } : undefined, echoCancellation: true, noiseSuppression: true } });
+    const id = $('micIn').value, stream = await navigator.mediaDevices.getUserMedia(micConstraints(id));
     const ctx = new AudioContext(), src = ctx.createMediaStreamSource(stream), proc = ctx.createScriptProcessor(4096, 1, 1), vg = ctx.createGain(), chunks = []; vg.gain.value = cfg.settings.vcVol ?? 1;
     const r = { stream, ctx, proc, chunks, auto: !!auto, t0: Date.now(), floor: 0.01, speech: false, lastVoice: 0 };
     proc.onaudioprocess = e => {
@@ -237,14 +238,9 @@ function vStop() {
   const r = vRec; if (!r) return; vRec = null; clearTimeout(r.timer); $('vBtn').classList.remove('rec'); $('vBtn').textContent = '🎙 Voice command';
   r.proc.disconnect(); r.stream.getTracks().forEach(t => t.stop());
   if (r.auto && !r.speech) { r.ctx.close(); return window.api.voiceSilence(); }
-  const n = r.chunks.reduce((a, c) => a + c.length, 0), all = new Float32Array(n); let o = 0; for (const c of r.chunks) { all.set(c, o); o += c.length; }
-  let pk = 0; for (let i = 0; i < all.length; i++) { const a = Math.abs(all[i]); if (a > pk) pk = a; } if (pk > 0.01 && pk < 0.5) { const g = Math.min(0.8 / pk, 12); for (let i = 0; i < all.length; i++) all[i] *= g; } // quiet mic: normalize so the model hears it
-  const ratio = r.ctx.sampleRate / 16000, m0 = Math.floor(n / ratio), pad = 6400, m = m0 + 2 * pad, pcm = new Int16Array(m); r.ctx.close();
-  for (let i = 0; i < m0; i++) pcm[pad + i] = Math.max(-1, Math.min(1, all[Math.floor(i * ratio)])) * 32767;
-  if (!r.speech && m0 < 8000) return vStat('Too short, try again');
-  const buf = new ArrayBuffer(44 + m * 2), v = new DataView(buf), w = (p, s) => [...s].forEach((ch, i) => v.setUint8(p + i, ch.charCodeAt(0)));
-  w(0, 'RIFF'); v.setUint32(4, 36 + m * 2, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, m * 2, true);
-  new Int16Array(buf, 44).set(pcm); vStat('Transcribing…', 'thinking'); window.api.voiceAudio(buf);
+  const rate = r.ctx.sampleRate; r.ctx.close(); const w = toWav(r.chunks, rate);
+  if (!r.speech && w.seconds < 0.5) return vStat('Too short, try again');
+  vStat('Transcribing…', 'thinking'); window.api.voiceAudio(w.buf);
 }
 function vDrop() { const r = vRec; if (!r) return; vRec = null; clearTimeout(r.timer); $('vBtn').classList.remove('rec'); $('vBtn').textContent = '🎙 Voice command'; r.proc.disconnect(); r.stream.getTracks().forEach(t => t.stop()); r.ctx.close(); } // discard a recording (answer given by button/keyboard)
 const vToggle = () => vRec ? vStop() : vStart(false);
@@ -406,7 +402,7 @@ async function trRefresh() {
   trCur = trList.find(s => !s.done && !trSkipSet.has(s.lang + s.text)) || trList.find(s => !s.done) || null;
   $('trSent').textContent = trCur ? trCur.text : 'All sentences recorded. Thank you!'; $('trLang').textContent = trCur ? (trCur.lang === 'fr' ? '🇫🇷 French' : '🇬🇧 English (speak naturally, with your own accent)') : ''; $('trRec').disabled = !trCur;
   const sc = await TR('scores'); $('trScores').innerHTML = sc.length ? '<table><tr><th>Engine</th><th>Overall</th><th>French</th><th>English</th><th>Speed</th><th>n</th></tr>' + sc.map((s, i) => `<tr><td>${i ? '' : '★ '}${esc(s.engine)}</td><td>${pct(s.wer)}</td><td>${pct(s.fr)}</td><td>${pct(s.en)}</td><td>${s.ms} ms</td><td>${s.n}</td></tr>`).join('') + '</table>' : 'No scores yet: record a few sentences.';
-  trBestEngine = sc.length ? sc[0].engine : null;
+  trBestEngine = sc.length ? sc[0].engine : null; const cp = await TR('compare'); $('trStat').textContent = cp.after.n ? `Capture fix: error ${pct(cp.before.wer)} → ${pct(cp.after.wer)} (${cp.after.n} clean recordings)` : 'Capture was fixed: record a few sentences again to compare with the old recordings (' + cp.before.n + ').';
   const g = await TR('glossary'); $('glList').innerHTML = Object.entries(g).map(([a, b]) => `<span class="gl">${esc(a)} → ${esc(b)} <a data-k="${esc(a)}">✖</a></span> `).join('') || 'No corrections yet.';
   $('glList').querySelectorAll('a').forEach(a => a.onclick = async () => { const g2 = await TR('glossary'); delete g2[a.dataset.k]; await TR('setGlossary', { g: g2 }); trRefresh(); });
   const se = await TR('settings'); const eg = await TR('engines'); const sel = $('trEngine'); sel.replaceChildren(); eg.forEach(e => sel.add(new Option(e, e))); sel.value = se.engine; $('vpOn').checked = se.voiceprint; $('vpThr').value = se.threshold; $('vpThrT').textContent = (+se.threshold).toFixed(2);
@@ -414,20 +410,18 @@ async function trRefresh() {
 }
 let trBestEngine = null;
 async function trStartRec() {
-  const id = $('micIn').value; const stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: id && id !== 'default' ? { exact: id } : undefined, echoCancellation: true, noiseSuppression: true } });
+  const id = $('micIn').value; const stream = await navigator.mediaDevices.getUserMedia(micConstraints(id));
   const ctx = new AudioContext(), src = ctx.createMediaStreamSource(stream), proc = ctx.createScriptProcessor(4096, 1, 1), chunks = []; proc.onaudioprocess = e => chunks.push(new Float32Array(e.inputBuffer.getChannelData(0))); src.connect(proc); proc.connect(ctx.destination);
   trRecState = { stream, ctx, proc, chunks, t: setTimeout(trStopRec, 20000) }; $('trRec').textContent = '■ Stop'; $('trRec').classList.add('rec'); $('trStat').textContent = 'Recording… read the sentence, then press Stop';
 }
 async function trStopRec() {
   const s = trRecState; if (!s) return; trRecState = null; clearTimeout(s.t); s.proc.disconnect(); s.stream.getTracks().forEach(t => t.stop());
-  const n = s.chunks.reduce((a, c) => a + c.length, 0), all = new Float32Array(n); let o = 0; for (const c of s.chunks) { all.set(c, o); o += c.length; } const rate = s.ctx.sampleRate; s.ctx.close();
-  $('trRec').textContent = '● Record'; $('trRec').classList.remove('rec'); if (n < rate * 0.6) { $('trStat').textContent = 'Too short, try again'; return; }
-  let pk = 0; for (let i = 0; i < n; i++) { const a = Math.abs(all[i]); if (a > pk) pk = a; } if (pk > 0.01 && pk < 0.5) { const g = Math.min(0.8 / pk, 12); for (let i = 0; i < n; i++) all[i] *= g; }
-  const ratio = rate / 16000, m0 = Math.floor(n / ratio), pad = 6400, m = m0 + 2 * pad, pcm = new Int16Array(m); for (let i = 0; i < m0; i++) pcm[pad + i] = Math.max(-1, Math.min(1, all[Math.floor(i * ratio)])) * 32767;
-  const buf = new ArrayBuffer(44 + m * 2), v = new DataView(buf), w = (p, t) => [...t].forEach((ch, i) => v.setUint8(p + i, ch.charCodeAt(0)));
-  w(0, 'RIFF'); v.setUint32(4, 36 + m * 2, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, m * 2, true); new Int16Array(buf, 44).set(pcm);
+  const rate = s.ctx.sampleRate; s.ctx.close(); $('trRec').textContent = '● Record'; $('trRec').classList.remove('rec');
+  const w = toWav(s.chunks, rate); if (w.seconds < 0.6) { $('trStat').textContent = 'Too short, try again'; return; }
+  if (w.peak < 0.01) { $('trStat').textContent = 'Almost no signal: check the real mic selected in Settings'; return; }
+  const buf = w.buf;
   $('trStat').textContent = 'Scoring with every engine…'; $('trRec').disabled = true;
-  try { const rec = await TR('save', { lang: trCur.lang, text: trCur.text, wav: buf }); $('trRes').innerHTML = '<table><tr><th>Engine</th><th>Heard</th><th>Error</th></tr>' + Object.entries(rec.results).map(([e, x]) => `<tr><td>${esc(e)}</td><td>${esc(x.text || x.error || '')}</td><td>${pct(x.wer)}</td></tr>`).join('') + '</table>'; $('trStat').textContent = 'Saved. Next sentence ready.'; }
+  try { const rec = await TR('save', { lang: trCur.lang, text: trCur.text, wav: buf, peak: +w.peak.toFixed(3), zcr: +w.zcr.toFixed(3) }); $('trRes').innerHTML = '<table><tr><th>Engine</th><th>Heard</th><th>Error</th></tr>' + Object.entries(rec.results).map(([e, x]) => `<tr><td>${esc(e)}</td><td>${esc(x.text || x.error || '')}</td><td>${pct(x.wer)}</td></tr>`).join('') + '</table>'; $('trStat').textContent = 'Saved. Next sentence ready.'; }
   catch (e) { $('trStat').textContent = e.message; }
   await trRefresh();
 }
