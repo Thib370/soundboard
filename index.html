@@ -2,7 +2,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
 <link rel="stylesheet" href="style.css"></head><body><main>
 <header id="bar"><div id="air" class="off"><label class="tog"><input type="checkbox" id="send"><span id="airTxt">MIC OFF</span></label><span id="airSub">Sounds stay in your headphones</span></div><p id="msg" class="msg"></p></header>
-<nav id="nav" class="row"><button class="ntab on" data-p="pAudio">Audio</button><button class="ntab" data-p="pSounds">Sounds</button><button class="ntab" data-p="pTeams">Teams</button><button class="ntab" data-p="pVoice">Voice</button><button class="ntab" data-p="pSettings">Settings</button><button id="stop" title="Esc">■ STOP</button></nav>
+<nav id="nav" class="row"><button class="ntab on" data-p="pAudio">Audio</button><button class="ntab" data-p="pSounds">Sounds</button><button class="ntab" data-p="pTeams">Teams</button><button class="ntab" data-p="pVoice">Voice</button><button class="ntab" data-p="pAssistant">Assistant</button><button class="ntab" data-p="pSettings">Settings</button><button id="stop" title="Esc">■ STOP</button></nav>
 <div id="legacy" hidden><div class="row"> <label title="What you hear in your headphones. Independent of what the call receives. Use headphones, not speakers, when your voice is included.">Monitor <select id="monMode"><option value="off">Off</option><option value="sounds">Sounds only</option><option value="both">Sounds + my voice</option><option value="voice">My voice only</option></select></label>
  <label><input type="checkbox" id="mix"> Mix my real mic</label>
  <button id="micMute" title="Mute your real mic towards the call (virtual mic). Sounds keep playing.">🎤 Mic: live</button> <label title="Also mute your voice in your own headphones"><input type="checkbox" id="muteHp"> headphones too</label>
@@ -61,6 +61,14 @@
  <p class="hint">Needs Chrome started with the button above, a Teams call, and live captions turned on (… More → Language and speech → Turn on live captions). Approve with the popup buttons.</p></details>
 </details></div>
 <div id="pVoice" class="panel" hidden><section id="voice"><div class="row"><button id="vBtn" title="Press to start, press again to stop">🎙 Voice command</button><input id="vText" placeholder="or type: in the guignole chat say hello" maxlength="500"><button id="vSend">Run</button></div><div id="vYN" class="row" hidden><button id="vYes" class="run">✔ Yes (Enter)</button><button id="vNo">✖ No (Esc)</button></div><div id="vStatus" class="hint">Say: "in the guignole chat say hello", "play MIAOU", "mute", "unmute", "leave". Chat, join and leave ask for a spoken yes.</div></section>
+</div>
+<div id="pAssistant" class="panel" hidden>
+ <div class="row"><select id="asSess"></select><button id="asNew">+ New</button><button id="asRen">Rename</button><button id="asDel">Archive</button><button id="asCmp" title="Summarize the context to save tokens">Compact</button></div>
+ <div class="row"><select id="asModel"></select><select id="asAgent"><option value="build">Agent: build</option><option value="plan">Agent: plan (no edits)</option></select>
+  <label><input type="checkbox" id="asSpeak"> Speak replies</label><label title="The mic reopens by itself after each spoken reply (long voice session)"><input type="checkbox" id="asAuto"> Auto-listen (long session)</label><span id="asStat" class="hint"></span></div>
+ <div id="asChat"></div><div id="asAsk"></div>
+ <div class="row"><button id="asMic" title="Speak to the assistant">🎙</button><input id="asText" placeholder="Type or press 🎙 and speak…" maxlength="2000" style="flex:1"><button id="asSend">Send</button><button id="asStop">■ Stop</button></div>
+ <p class="hint">While this tab is open, everything you say goes to the agent. Every tool call asks permission (say yes / no, or use the buttons); physical actions are confirmed on screen only.</p>
 </div>
 <div id="pSettings" class="panel" hidden>
 

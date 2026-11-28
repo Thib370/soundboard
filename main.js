@@ -51,7 +51,9 @@ function showPopup(men) {
 }
 const teams = new Teams((ev, d) => { if (ev === 'status') send('teams-status', d); else if (ev === 'mention') showPopup(d); else if (ev === 'call') { teams.lastCall = d; send('teams-call', d); } });
 teams.cfgProvider = () => ({ ...(load().teams || {}), endpoint: 'http://127.0.0.1:9222', mode: 'bridge' });
-const router = createRouter({ getConnector: () => teams, speak: t => voice.speak(t), play: id => send('play', id), stop: () => send('stop'), sounds: () => load().sounds || [], status: s => { send('voice-status', s); try { fs.appendFileSync(path.join(data(), 'voice.log'), new Date().toISOString() + ' ' + s.state + ' ' + (s.msg || s.text || '') + '\n'); } catch {} }, model: (load().teams || {}).model, listen: () => send('voice-listen'), brief: () => runBrief(), micMute: v => send('mic-mute', v), llmUrl: () => (load().voice || {}).ollamaUrl });
+const { Assistant } = require('./assistant.js'), { yesNo } = require('./voice.js');
+const assistant = new Assistant({ file: path.join(data(), 'assistant.json'), speak: t => voice.speak(t), listen: () => send('voice-listen'), notify: k => send('as-update', k), yesNo });
+const router = createRouter({ agent: assistant,  getConnector: () => teams, speak: t => voice.speak(t), play: id => send('play', id), stop: () => send('stop'), sounds: () => load().sounds || [], status: s => { send('voice-status', s); try { fs.appendFileSync(path.join(data(), 'voice.log'), new Date().toISOString() + ' ' + s.state + ' ' + (s.msg || s.text || '') + '\n'); } catch {} }, model: (load().teams || {}).model, listen: () => send('voice-listen'), brief: () => runBrief(), micMute: v => send('mic-mute', v), llmUrl: () => (load().voice || {}).ollamaUrl });
 async function voiceAudio(buf) {
   try {
     const f = path.join(app.getPath('temp'), 'sb-voice-' + Date.now() + '.wav'); fs.writeFileSync(f, Buffer.from(buf));
@@ -102,6 +104,29 @@ app.whenReady().then(() => {
     onCommand: c => c.t === 'stop' ? send('stop') : c.t === 'micmute' ? send('mic-mute', !!c.muted) : c.t === 'voice' ? router.handleText(c.text) : c.t === 'leave' ? teams.leave().then(r => send('teams-log', { t: Date.now(), msg: r }), e => send('teams-log', { t: Date.now(), msg: 'Leave failed: ' + e.message })) : c.t === 'mute' ? teams.setMute(c.muted).then(r => send('teams-log', { t: Date.now(), msg: r }), e => send('teams-log', { t: Date.now(), msg: 'Mute failed: ' + e.message })) : c.t === 'brief' ? runBrief() : c.t === 'join' ? joinAndPlay(c) : send('play', c.id),
   });
   ipcMain.on('voice-audio', (_, buf) => voiceAudio(buf));
+  ipcMain.handle('as', async (_, m, a = {}) => {
+    switch (m) {
+      case 'active': assistant.tabActive = !!a.on; return true;
+      case 'cfg': { const c = assistant.cfg(); return { ...c, password: c.password ? '***' : '' }; }
+      case 'setCfg': { const o = {}; for (const k of ['speak', 'autoListen']) if (typeof a[k] === 'boolean') o[k] = a[k]; assistant.setCfg(o); return true; }
+      case 'status': return { ...(await assistant.status()), sid: assistant.sid };
+      case 'sessions': return assistant.sessions();
+      case 'models': return assistant.models();
+      case 'create': return assistant.create();
+      case 'use': return assistant.use(a.sid);
+      case 'rename': return assistant.rename(a.sid, a.title);
+      case 'archive': return assistant.archive(a.sid);
+      case 'compact': return assistant.compact(a.sid);
+      case 'model': return assistant.setModel(a.sid, a.id, a.providerID);
+      case 'agent': return assistant.setAgent(a.sid, a.agent);
+      case 'prompt': return assistant.handle(String(a.text || '').slice(0, 20000));
+      case 'interrupt': return assistant.interrupt(a.sid);
+      case 'poll': return assistant.poll(a.sid);
+      case 'perm': if (assistant.pend && assistant.pend.id === a.rid) assistant.pend = null; return assistant.permReply(a.sid, a.rid, a.decision, a.confirmPhysical === true);
+      case 'form': assistant.pend = null; return a.cancel ? assistant.formCancel(a.sid, a.fid) : assistant.formReply(a.sid, a.fid, a.answer);
+    }
+    throw new Error('unknown');
+  });
   ipcMain.on('voice-silence', () => router.cancel());
   ipcMain.on('voice-text', (_, t) => router.handleText(String(t).slice(0, 500)));
   ipcMain.on('bridge-push', (_, s) => bridge && bridge.push(s));

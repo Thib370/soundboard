@@ -329,3 +329,62 @@ $('monVol').onchange = () => save();
 $('monSel').onchange = e => { cfg.settings.monDev = e.target.value; save(); applyMon(); };
 const iv2 = setInterval(async () => { if (!cfg || !cfg.settings) return; clearInterval(iv2); const { outputs } = await eng.devices(); fill($('monSel'), outputs, cfg.settings.monDev); $('monSel').options[0].textContent = 'Same as headphones'; $('monOn').checked = !!cfg.settings.monOn; $('monVol').value = cfg.settings.monVol ?? 1; $('monVolT').textContent = Math.round($('monVol').value * 100) + '%'; $('cMon').classList.toggle('off', !cfg.settings.monOn); applyMon(); }, 150);
 setInterval(() => { if (!cfg) return; const s = cfg.settings, dev = s.monDev ? ($('monSel').selectedOptions[0]?.textContent || '') : optName($('monOut')); $('monName2').textContent = s.monOn ? 'plays on: ' + dev : 'off'; $('monWarn').textContent = s.monOn && isCable(dev) ? 'Device is a cable: feedback risk' : ''; $('monM').style.width = (s.monOn ? eng.level(eng.anTap) * 100 : 0) + '%'; }, 150);
+
+// ---- Assistant tab (local agent through opencode serve; voice goes through the router while this tab is open) ----
+const AS = (m, a) => window.api.as(m, a);
+let asSid = null, asBusy = false, asLast = '';
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const md = s => esc(s).replace(/```(?:\w*\n)?([\s\S]*?)```/g, (_, c) => '<pre>' + c + '</pre>').replace(/`([^`\n]+)`/g, '<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>');
+const toolLine = p => { const i = (p.state || {}).input || {}; const v = i.command || i.filePath || i.path || i.pattern || i.url || i.query || ''; return (p.name || 'tool') + (v ? ' · ' + String(v).replace(/\s+/g, ' ').slice(0, 140) : ''); };
+function asRender(s) {
+  const box = $('asChat'), atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 60, html = [];
+  for (const m of s.messages) {
+    if (m.type === 'user' && m.text) html.push('<div class="bub me">' + esc(m.text === '(image jointe)' ? '' : m.text) + '</div>');
+    else if (m.type === 'assistant') for (const p of m.content || []) {
+      if (p.type === 'text' && (p.text || '').trim()) html.push('<div class="bub ai">' + md(p.text) + '</div>');
+      else if (p.type === 'tool') html.push('<div class="tool ' + ((p.state || {}).status === 'error' ? 'err' : (p.state || {}).status === 'completed' ? 'ok' : '') + '">⚙ ' + esc(toolLine(p)) + '</div>');
+    }
+  }
+  const sig = html.length + ':' + html.slice(-2).join('').length; if (sig !== asLast) { asLast = sig; box.innerHTML = html.join('') || '<p class="hint">No messages yet. Speak or type.</p>'; if (atBottom) box.scrollTop = box.scrollHeight; }
+  asBusy = s.busy; $('asStat').textContent = s.busy ? '… working' : 'idle';
+  const ask = $('asAsk'); ask.replaceChildren();
+  for (const p of s.perms) {
+    const d = document.createElement('div'); d.className = 'perm' + (p.physical ? ' phys' : ''); d.innerHTML = '<b>' + (p.physical ? 'PHYSICAL ACTION' : 'Permission') + '</b> — ' + esc(p.action || '') + ' <code>' + esc((p.resources || []).join(' ').slice(0, 300)) + '</code> ';
+    const ok = document.createElement('button'); ok.className = 'run'; ok.textContent = p.physical ? 'Confirm physical action' : 'Allow once'; ok.onclick = () => AS('perm', { sid: asSid, rid: p.id, decision: 'once', confirmPhysical: !!p.physical }).then(asPoll, e => say(e.message));
+    const no = document.createElement('button'); no.textContent = 'Reject'; no.onclick = () => AS('perm', { sid: asSid, rid: p.id, decision: 'reject' }).then(asPoll, e => say(e.message)); d.append(ok, no); ask.append(d);
+  }
+  for (const f of s.forms) {
+    const d = document.createElement('div'); d.className = 'perm'; d.innerHTML = '<b>' + esc(f.title || 'Question') + '</b>'; const ans = {};
+    for (const fl of f.fields) { const w = document.createElement('div'); w.innerHTML = '<div class="hint">' + esc(fl.title || fl.key) + '</div>';
+      if (fl.options && fl.options.length) for (const o of fl.options) { const b = document.createElement('button'); b.textContent = o.label || o.value; b.onclick = () => { ans[fl.key] = fl.type === 'multiselect' ? [o.value] : o.value; AS('form', { sid: asSid, fid: f.id, answer: ans }).then(asPoll, e => say(e.message)); }; w.append(b); }
+      else { const i = document.createElement('input'); i.placeholder = 'answer…'; i.onkeydown = e => { if (e.key === 'Enter') { ans[fl.key] = i.value; AS('form', { sid: asSid, fid: f.id, answer: ans }).then(asPoll, e2 => say(e2.message)); } }; w.append(i); } d.append(w); }
+    const cx = document.createElement('button'); cx.textContent = 'Cancel'; cx.onclick = () => AS('form', { sid: asSid, fid: f.id, cancel: true }).then(asPoll); d.append(cx); ask.append(d);
+  }
+}
+async function asPoll() { if ($('pAssistant').hidden || !asSid) return; try { asRender(await AS('poll', { sid: asSid })); } catch (e) { $('asStat').textContent = e.message; } }
+async function asSessions(selectId) {
+  try { const l = await AS('sessions'); const sel = $('asSess'); sel.replaceChildren(); l.forEach(s => sel.add(new Option((s.title || s.id), s.id)));
+    if (selectId) sel.value = selectId; else if (!asSid && l[0]) { sel.value = l[0].id; } asSid = sel.value || null; if (asSid) { await AS('use', { sid: asSid }); asLast = ''; asPoll(); } else $('asChat').innerHTML = '<p class="hint">No session yet: press + New or just speak.</p>';
+  } catch (e) { $('asStat').textContent = e.message; }
+}
+async function asOpen() {
+  AS('active', { on: true }); const c = await AS('cfg'); $('asSpeak').checked = c.speak !== false; $('asAuto').checked = !!c.autoListen;
+  const st = await AS('status'); $('asStat').textContent = st.ok ? 'OpenCode ' + (st.version || '') : st.error; if (!st.ok) return;
+  if (!$('asModel').options.length) { try { (await AS('models')).forEach(m => $('asModel').add(new Option((m.free ? '★ ' : '') + m.providerID + ' · ' + m.name, m.providerID + '/' + m.id))); $('asModel').value = c.model; } catch {} }
+  await asSessions(asSid);
+}
+document.querySelectorAll('.ntab').forEach(b => b.addEventListener('click', () => { const on = b.dataset.p === 'pAssistant'; if (on) asOpen(); else AS('active', { on: false }); }));
+setInterval(asPoll, 1500); window.api.onAsUpdate(() => asPoll());
+$('asSess').onchange = async () => { asSid = $('asSess').value; await AS('use', { sid: asSid }); asLast = ''; asPoll(); };
+$('asNew').onclick = async () => { try { asSid = await AS('create'); await asSessions(asSid); } catch (e) { say(e.message); } };
+$('asRen').onclick = async () => { const t = prompt('New title', $('asSess').selectedOptions[0]?.textContent || ''); if (t && asSid) { await AS('rename', { sid: asSid, title: t }).catch(e => say(e.message)); asSessions(asSid); } };
+$('asDel').onclick = async () => { if (asSid && confirm('Archive this session?')) { await AS('archive', { sid: asSid }).catch(e => say(e.message)); asSid = null; asSessions(); } };
+$('asCmp').onclick = () => { if (asSid) { $('asStat').textContent = 'compacting…'; AS('compact', { sid: asSid }).then(asPoll, e => say(e.message)); } };
+$('asModel').onchange = () => { const [p, ...r] = $('asModel').value.split('/'); if (asSid) AS('model', { sid: asSid, providerID: p, id: r.join('/') }).catch(e => say(e.message)); };
+$('asAgent').onchange = () => asSid && AS('agent', { sid: asSid, agent: $('asAgent').value }).catch(e => say(e.message));
+$('asSpeak').onchange = () => AS('setCfg', { speak: $('asSpeak').checked }); $('asAuto').onchange = () => AS('setCfg', { autoListen: $('asAuto').checked });
+const asSend = async () => { const t = $('asText').value.trim(); if (!t) return; $('asText').value = ''; try { await AS('prompt', { text: t }); if (!asSid) { const s = await AS('status'); asSid = s.sid; await asSessions(asSid); } asPoll(); } catch (e) { say(e.message); } };
+$('asSend').onclick = asSend; $('asText').onkeydown = e => { if (e.key === 'Enter') asSend(); };
+$('asStop').onclick = () => asSid && AS('interrupt', { sid: asSid }).then(asPoll, e => say(e.message));
+$('asMic').onclick = () => $('vBtn').click();
+setInterval(() => $('asMic').classList.toggle('rec', !!vRec), 300);

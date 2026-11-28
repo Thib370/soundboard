@@ -62,3 +62,10 @@ body:not(.edit) .snd .gain,body:not(.edit) .snd .del,body:not(.edit) .snd .move{
 #wires .w-on{stroke:#16a34a}#wires .w-off{stroke:#555;stroke-dasharray:5 6}#wires .w-bad{stroke:#dc2626}
 #wires circle{pointer-events:all;cursor:pointer;fill:#202026;stroke-width:2}#wires text{fill:#eee;font-size:11px;text-anchor:middle;dominant-baseline:central;pointer-events:none}
 .at label:has(#rcCall),.at label:has(#rcHp),.at label:has(#spCall),.at label:has(#spHp){display:none}
+
+#asChat{height:46vh;overflow:auto;text-align:left;background:#1b1b20;border:1px solid #333;border-radius:8px;padding:.6rem;display:flex;flex-direction:column;gap:.5rem}
+.bub{padding:.5rem .7rem;border-radius:8px;max-width:92%;white-space:pre-wrap;word-break:break-word;font-size:.9rem}.bub.me{align-self:flex-end;background:#312e81}.bub.ai{background:#26262c}
+.bub pre{background:#111;padding:.4rem;border-radius:6px;overflow:auto;white-space:pre}.bub code{background:#111;padding:0 .2rem;border-radius:3px}
+.tool{font-size:.78rem;color:#aaa;border-left:3px solid #555;padding-left:.5rem}.tool.err{border-color:#dc2626}.tool.ok{border-color:#16a34a}
+#asAsk .perm{border:1px solid #fbbf24;border-radius:8px;padding:.5rem;margin:.4rem 0;text-align:left}#asAsk .perm.phys{border-color:#dc2626}
+#asMic.rec{background:#dc2626}
