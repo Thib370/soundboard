@@ -238,6 +238,7 @@ function vStop() {
   r.proc.disconnect(); r.stream.getTracks().forEach(t => t.stop());
   if (r.auto && !r.speech) { r.ctx.close(); return window.api.voiceSilence(); }
   const n = r.chunks.reduce((a, c) => a + c.length, 0), all = new Float32Array(n); let o = 0; for (const c of r.chunks) { all.set(c, o); o += c.length; }
+  let pk = 0; for (let i = 0; i < all.length; i++) { const a = Math.abs(all[i]); if (a > pk) pk = a; } if (pk > 0.01 && pk < 0.5) { const g = Math.min(0.8 / pk, 12); for (let i = 0; i < all.length; i++) all[i] *= g; } // quiet mic: normalize so the model hears it
   const ratio = r.ctx.sampleRate / 16000, m0 = Math.floor(n / ratio), pad = 6400, m = m0 + 2 * pad, pcm = new Int16Array(m); r.ctx.close();
   for (let i = 0; i < m0; i++) pcm[pad + i] = Math.max(-1, Math.min(1, all[Math.floor(i * ratio)])) * 32767;
   if (!r.speech && m0 < 8000) return vStat('Too short, try again');

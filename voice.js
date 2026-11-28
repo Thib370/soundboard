@@ -20,18 +20,28 @@ const wsDir = d => path.join(d, 'whisper'), wsExe = d => path.join(wsDir(d), 'cu
 async function startWhisper(dataDir) {
   if (!fs.existsSync(wsExe(dataDir)) || !fs.existsSync(wsModel(dataDir))) return 'missing';
   try { const r = await fetch(`http://127.0.0.1:${WS_PORT}/`, { signal: AbortSignal.timeout(1000) }); if (r) return 'running'; } catch {}
-  wsrv = spawn(wsExe(dataDir), ['-m', wsModel(dataDir), '--host', '127.0.0.1', '--port', String(WS_PORT), '-l', 'auto'], { windowsHide: true, stdio: 'ignore', cwd: path.dirname(wsExe(dataDir)) });
+  wsrv = spawn(wsExe(dataDir), ['-m', wsModel(dataDir), '--host', '127.0.0.1', '--port', String(WS_PORT), '-l', 'auto', '-sns', '-nth', '0.5'], { windowsHide: true, stdio: 'ignore', cwd: path.dirname(wsExe(dataDir)) });
   wsrv.on('error', () => { wsrv = null; }); wsrv.on('exit', () => { wsrv = null; }); return 'started';
 }
 const stopWhisper = () => { if (wsrv) { try { wsrv.kill(); } catch {} wsrv = null; } };
-const DEFAULT_PROMPT = 'Voice commands from a French speaker, in French or in English with a French accent. Teams, chat, Guignols, Thibault.';
-async function whisperTurbo(wavPath, lang, hint) {
-  const fd = new FormData(); fd.append('file', new Blob([fs.readFileSync(wavPath)]), 'a.wav'); fd.append('response_format', 'json'); fd.append('temperature', '0'); fd.append('prompt', (hint ? hint + ' ' : '') + DEFAULT_PROMPT); if (lang && lang !== 'auto') fd.append('language', lang);
+const DEFAULT_PROMPT = 'Français ou English.';
+// Whisper invents these on silence/noise: treat them as "nothing heard".
+const HALLU = /^(?:thank you[.!]?|thanks for watching[.!]?|merci[.!]?|merci d'avoir regard[ée][^.]*[.!]?|sous-titr\w*[^.]*|voice of the audience[^.]*|you|bye[.!]?|\.+|\[[^\]]*\]|\([^)]*\))\W*$/i;
+async function wsCall(wavPath, lang, hint) {
+  const fd = new FormData(); fd.append('file', new Blob([fs.readFileSync(wavPath)]), 'a.wav'); fd.append('response_format', 'verbose_json'); fd.append('temperature', '0'); fd.append('prompt', (hint ? hint + ' ' : '') + DEFAULT_PROMPT); if (lang) fd.append('language', lang);
   const r = await fetch(`http://127.0.0.1:${WS_PORT}/inference`, { method: 'POST', body: fd, signal: AbortSignal.timeout(30000) }); if (!r.ok) throw new Error('whisper ' + r.status);
-  return String((await r.json()).text || '').replace(/\s+/g, ' ').trim();
+  const j = await r.json(), w = (j.segments || []).flatMap(s => s.words || []).filter(x => typeof x.probability === 'number'), conf = w.length ? w.reduce((a, x) => a + x.probability, 0) / w.length : 0;
+  return { text: String(j.text || '').replace(/\s+/g, ' ').trim(), lang: String(j.language || ''), p: +j.detected_language_probability || 0, conf };
+}
+/** Whisper turbo; the language is auto-detected but limited to French/English: a wrong guess (e.g. Icelandic on an accented clip) is retried in both and the more confident wins. */
+async function whisperTurbo(wavPath, lang, hint) {
+  if (lang && lang !== 'auto') return (await wsCall(wavPath, lang, hint)).text;
+  let r = await wsCall(wavPath, '', hint);
+  if (!/^(english|french)$/i.test(r.lang) || r.p < 0.6) { const [fr, en] = await Promise.all([wsCall(wavPath, 'fr', hint), wsCall(wavPath, 'en', hint)]); r = fr.conf >= en.conf ? fr : en; }
+  return r.text;
 }
 async function transcribe(dataDir, wavPath, lang, hint, fast) {
-  if (fs.existsSync(wsModel(dataDir))) { try { const t = await whisperTurbo(wavPath, lang, hint); if (t && !/^\W*$/.test(t)) return t; } catch (e) { console.error('Whisper turbo unavailable:', e.message); } }
+  if (fs.existsSync(wsModel(dataDir))) { try { const t = await whisperTurbo(wavPath, lang, hint); if (HALLU.test(t.trim())) return ''; if (t && !/^\W*$/.test(t)) return t; } catch (e) { console.error('Whisper turbo unavailable:', e.message); } }
   return transcribeFallback(dataDir, wavPath, lang, hint, fast);
 }
 async function transcribeFallback(dataDir, wavPath, lang, hint, fast) {
