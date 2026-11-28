@@ -51,7 +51,7 @@ async function init() {
   eng.sendToMic = $('send').checked; eng.monitor = soundsHeard(); eng.setVolume(+$('vol').value);
   try { await eng.setMicSink($('micOut').value); await eng.setMonSink($('monOut').value); } catch (x) { say('Output device unavailable: ' + x.message); }
   for (const s of cfg.sounds) await loadSound(s);
-  render(); tInit(); bridgeUi().catch(() => {}); pushState();
+  applyOut(); render(); tInit(); bridgeUi().catch(() => {}); pushState();
   if (T().autoStart === true) safeRun('bridge'); // Teams connects on demand by default
   // Real mic mix is ON by default (sent to the virtual mic only, never to the headphones); saved choice wins.
   $('mix').checked = st.mix !== false; 
@@ -215,6 +215,7 @@ requestAnimationFrame(frame);
 let vRec = null;
 const vStat = (t, cls) => { $('vStatus').textContent = t; $('vStatus').className = 'hint ' + (cls || ''); };
 async function vStart(auto) {
+  if (cfg.settings.voiceOn === false) return say('Voice assistant mic is disabled (Audio tab)');
   if (vRec) return;
   try {
     const id = $('micIn').value, stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: id && id !== 'default' ? { exact: id } : undefined, echoCancellation: true, noiseSuppression: true } });
@@ -251,3 +252,39 @@ $('vText').onkeydown = e => { if (e.key === 'Enter') $('vSend').onclick(); };
 $('vYes').onclick = () => window.api.voiceText('yes'); $('vNo').onclick = () => window.api.voiceText('no');
 document.addEventListener('keydown', e => { if (!$('vYN').hidden && document.activeElement !== $('vText')) { if (e.key === 'Enter') { e.preventDefault(); $('vYes').onclick(); } else if (e.key === 'Escape') $('vNo').onclick(); } });
 window.api.onVoiceStatus(s => { $('vYN').hidden = s.state !== 'confirm'; if (s.state === 'thinking' && vRec && vRec.auto && s.text) vDrop(); vStat((s.state === 'confirm' ? '❓ ' : '') + (s.text && s.state === 'thinking' ? 'Heard: ' + s.text : s.msg || ''), s.state); });
+
+// ---- Audio tab: input/output cards drive the (hidden) legacy controls above ----
+$('pkIn').append($('micIn')); $('pkVm').append($('micOut')); $('pkHp').append($('monOut')); $('volSlot').append($('vol'));
+document.querySelectorAll('.chg').forEach(b => b.onclick = () => { const p = $(b.dataset.pick); p.hidden = !p.hidden; });
+document.querySelectorAll('.ntab').forEach(b => b.onclick = () => { document.querySelectorAll('.ntab').forEach(x => x.classList.toggle('on', x === b)); document.querySelectorAll('.panel').forEach(p => p.hidden = p.id !== b.dataset.p); });
+const fire = (el, ev = 'change') => el.dispatchEvent(new Event(ev));
+const setChk = (el, v) => { if (el.checked !== v) { el.checked = v; fire(el); } };
+const setMon = (sounds, voice) => { const v = sounds && voice ? 'both' : sounds ? 'sounds' : voice ? 'voice' : 'off'; if ($('monMode').value !== v) { $('monMode').value = v; fire($('monMode')); } };
+const memo = {}; // remembered routing when a card is switched off
+$('rcCall').onchange = e => setChk($('mix'), e.target.checked);
+$('rcHp').onchange = e => setMon(soundsHeard(), e.target.checked);
+$('spCall').onchange = e => setChk($('send'), e.target.checked);
+$('spHp').onchange = e => setMon(e.target.checked, voiceHeard());
+$('rcMute').onclick = () => $('micMute').click();
+$('rcOn').onchange = e => { if (e.target.checked) { const m = memo.rc || { call: true, hp: false }; setChk($('mix'), m.call); setMon(soundsHeard(), m.hp); } else { memo.rc = { call: $('mix').checked, hp: voiceHeard() }; setChk($('mix'), false); setMon(soundsHeard(), false); } };
+$('spOn').onchange = e => { if (e.target.checked) { const m = memo.sp || { call: true, hp: true }; setChk($('send'), m.call); setMon(m.hp, voiceHeard()); } else { memo.sp = { call: $('send').checked, hp: soundsHeard() }; setChk($('send'), false); setMon(false, voiceHeard()); } };
+$('vcOn').onchange = e => { upd('voiceOn', e.target.checked); if (!e.target.checked && vRec) vStop(); };
+const applyOut = () => { const s = cfg.settings; eng.setOutputs(s.vmOn !== false, s.hpOn !== false); };
+$('vmOn').onchange = e => { upd('vmOn', e.target.checked); applyOut(); };
+$('hpOn').onchange = e => { upd('hpOn', e.target.checked); applyOut(); };
+function audioUi() {
+  const s = cfg ? cfg.settings : {}, mixOn = $('mix').checked, hp = voiceHeard(), sh = soundsHeard(), snd = eng.sendToMic;
+  const set = (id, v) => { const el = $(id); if (el.checked !== v) el.checked = v; };
+  set('rcCall', mixOn); set('rcHp', hp); set('rcOn', mixOn || hp); set('spCall', snd); set('spHp', sh); set('spOn', snd || sh);
+  set('vcOn', s.voiceOn !== false); set('vmOn', s.vmOn !== false); set('hpOn', s.hpOn !== false);
+  const on = (id, v) => $(id).classList.toggle('dis', !v);
+  on('cRc', mixOn || hp); on('cSp', snd || sh); on('cVc', s.voiceOn !== false); on('cVm', s.vmOn !== false); on('cHp', s.hpOn !== false);
+  $('rcName').textContent = optName($('micIn')); $('rcMute').textContent = micMuted ? '🔇 MUTED' : '🎤 live'; $('rcMute').style.background = micMuted ? '#c0392b' : '';
+  $('rcWarn').hidden = !mixBlock; $('rcWarn').textContent = mixBlock;
+  $('spName').textContent = $('playing').textContent;
+  $('vcName').textContent = 'records from: ' + optName($('micIn'));
+  $('vcState').textContent = s.voiceOn === false ? 'disabled' : vRec ? '● listening…' : 'ready (🎙 in the Voice tab)';
+  const mo = optName($('micOut')); $('vmName').textContent = mo; $('vmHint').textContent = $('discName').textContent; $('hpName').textContent = optName($('monOut'));
+  $('vmM').style.width = (s.vmOn === false ? 0 : parseFloat($('mMic').style.width) || 0) + '%'; $('hpM').style.width = (s.hpOn === false ? 0 : parseFloat($('mMon').style.width) || 0) + '%'; $('rcM').style.width = $('mIn').style.width;
+}
+setInterval(() => { try { audioUi(); } catch {} }, 150);

@@ -2,7 +2,7 @@
 export class Engine {
   constructor() { this.micCtx = new AudioContext(); this.monCtx = new AudioContext();
     this.micGain = this.micCtx.createGain(); this.monGain = this.monCtx.createGain();
-    this.micBus = this.micCtx.createGain(); this.mixGate = this.micCtx.createGain(); this.mixGate.connect(this.micBus); this.micGain.connect(this.micBus); this.limiter = this.micCtx.createDynamicsCompressor(); this.limiter.threshold.value = -2; this.limiter.knee.value = 0; this.limiter.ratio.value = 20; this.limiter.attack.value = 0.002; this.limiter.release.value = 0.1; this.micBus.connect(this.limiter); this.limiter.connect(this.micCtx.destination); this.gains = new Map(); this.monGain.connect(this.monCtx.destination);
+    this.micBus = this.micCtx.createGain(); this.mixGate = this.micCtx.createGain(); this.mixGate.connect(this.micBus); this.micGain.connect(this.micBus); this.limiter = this.micCtx.createDynamicsCompressor(); this.limiter.threshold.value = -2; this.limiter.knee.value = 0; this.limiter.ratio.value = 20; this.limiter.attack.value = 0.002; this.limiter.release.value = 0.1; this.micBus.connect(this.limiter); this.micOutG = this.micCtx.createGain(); this.limiter.connect(this.micOutG); this.micOutG.connect(this.micCtx.destination); this.gains = new Map(); this.monOutG = this.monCtx.createGain(); this.monGain.connect(this.monOutG); this.monOutG.connect(this.monCtx.destination);
     const an = c => { const a = c.createAnalyser(); a.fftSize = 512; return a; };
     this.anMic = an(this.micCtx); this.anMon = an(this.monCtx); this.anIn = an(this.micCtx);
     this.micBus.connect(this.anMic); this.monGain.connect(this.anMon);
@@ -14,6 +14,8 @@ export class Engine {
   }
   async setMicSink(id) { if (this.micCtx.setSinkId) await this.micCtx.setSinkId(id || ''); }
   async setMonSink(id) { if (this.monCtx.setSinkId) await this.monCtx.setSinkId(id || ''); }
+  /** Enable/disable a whole output (virtual mic / headphones) without touching routing. */
+  setOutputs(call, hp) { this.micOutG.gain.setTargetAtTime(call ? 1 : 0, this.micCtx.currentTime, 0.01); this.monOutG.gain.setTargetAtTime(hp ? 1 : 0, this.monCtx.currentTime, 0.01); }
   setVolume(v) { this.micGain.gain.value = v; this.monGain.gain.value = v; }
   async decode(key, bytes) { const b = await this.micCtx.decodeAudioData(bytes.slice(0)); this.buffers.set(key, b); return b; }
   level(an) { const d = new Uint8Array(an.fftSize); an.getByteTimeDomainData(d); let m = 0; for (const v of d) m = Math.max(m, Math.abs(v - 128)); return Math.min(1, m / 90); }
@@ -57,6 +59,6 @@ export class Engine {
       this.micStream = s; this.micStreamId = deviceId || '';
     }
     if (mix) { this.micSrc = this.micCtx.createMediaStreamSource(this.micStream); this.micMuteG = this.micCtx.createGain(); this.micMuteG.gain.value = this.micMuted ? 0 : 1; this.micSrc.connect(this.micMuteG); this.micMuteG.connect(this.mixGate); this.micMuteG.connect(this.anIn); }
-    if (hear) { this.monSrc = this.monCtx.createMediaStreamSource(this.micStream); this.monMuteG = this.monCtx.createGain(); this.monMuteG.gain.value = this.monMuted ? 0 : 1; this.monSrc.connect(this.monMuteG); this.monMuteG.connect(this.monCtx.destination); }
+    if (hear) { this.monSrc = this.monCtx.createMediaStreamSource(this.micStream); this.monMuteG = this.monCtx.createGain(); this.monMuteG.gain.value = this.monMuted ? 0 : 1; this.monSrc.connect(this.monMuteG); this.monMuteG.connect(this.monOutG); }
   }
 }

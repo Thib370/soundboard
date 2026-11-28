@@ -116,6 +116,7 @@ app.whenReady().then(() => {
   ipcMain.handle('teams-launch', () => { const exe = findChrome(); if (!exe) throw new Error('No Brave, Edge or Chrome found'); spawn(exe, ['--remote-debugging-port=9222', '--user-data-dir=' + path.join(data(), 'chrome-teams'), 'https://teams.microsoft.com'], { detached: true, stdio: 'ignore' }).unref(); return true; });
   ipcMain.on('popup-choice', (_, id) => choose(id));
   win = new BrowserWindow({ width: 680, height: 900, autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.js') } });
+  win.webContents.on('console-message', (_e, level, msg, line, src) => { if (level >= 2) jlog('renderer error: ' + msg + ' (' + String(src).split('/').pop() + ':' + line + ')'); });
   win.loadFile('index.html');
   ipcMain.handle('load', () => load());
   ipcMain.handle('save', (_, cfg) => { if (!cfg || typeof cfg !== 'object' || !Array.isArray(cfg.sounds)) throw new Error('Invalid config'); saveCfg(cfg); registerHotkeys(cfg.sounds); });

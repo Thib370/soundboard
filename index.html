@@ -1,21 +1,15 @@
 <!doctype html><html><head><meta charset="utf-8"><title>Soundboard Mic</title>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
 <link rel="stylesheet" href="style.css"></head><body><main>
-<header id="bar"><div id="air" class="off"><label class="tog"><input type="checkbox" id="send"><span id="airTxt">MIC OFF</span></label><span id="airSub">Sounds stay in your headphones</span></div>
-<div class="row"> <label title="What you hear in your headphones. Independent of what the call receives. Use headphones, not speakers, when your voice is included.">Monitor <select id="monMode"><option value="off">Off</option><option value="sounds">Sounds only</option><option value="both">Sounds + my voice</option><option value="voice">My voice only</option></select></label>
+<header id="bar"><div id="air" class="off"><label class="tog"><input type="checkbox" id="send"><span id="airTxt">MIC OFF</span></label><span id="airSub">Sounds stay in your headphones</span></div><p id="msg" class="msg"></p></header>
+<nav id="nav" class="row"><button class="ntab on" data-p="pAudio">Audio</button><button class="ntab" data-p="pSounds">Sounds</button><button class="ntab" data-p="pTeams">Teams</button><button class="ntab" data-p="pVoice">Voice</button><button class="ntab" data-p="pSettings">Settings</button><button id="stop" title="Esc">■ STOP</button></nav>
+<div id="legacy" hidden><div class="row"> <label title="What you hear in your headphones. Independent of what the call receives. Use headphones, not speakers, when your voice is included.">Monitor <select id="monMode"><option value="off">Off</option><option value="sounds">Sounds only</option><option value="both">Sounds + my voice</option><option value="voice">My voice only</option></select></label>
  <label><input type="checkbox" id="mix"> Mix my real mic</label>
  <button id="micMute" title="Mute your real mic towards the call (virtual mic). Sounds keep playing.">🎤 Mic: live</button> <label title="Also mute your voice in your own headphones"><input type="checkbox" id="muteHp"> headphones too</label>
- <button id="editTog" title="Show boost / move / rename / remove on each sound">✎ Edit</button>
-</div><p id="msg" class="msg"></p></header>
-<button id="stop" title="Esc">■ STOP</button>
-<section id="tCards">
- <div class="card brief" id="briefCard"><h3>☀ Morning brief <button id="briefGo" class="mini">refresh</button></h3><div id="briefNote" class="hint">Click ▶ Run Teams to load it.</div><div id="briefSum"></div><div id="briefUnread" class="blist"></div><div id="briefMeet" class="blist"></div></div>
- <div class="card"><h3>Teams</h3><div id="tState" class="big">● Not connected</div><div id="tStatus2" class="hint"></div>
-  <div id="plugHelp" class="hint help" hidden><b>First time? Connect Teams through Brave:</b><ol><li>In Brave, install the <b>Playwright MCP Bridge</b> extension (Chrome Web Store) and keep Brave open.</li><li>Open Teams in a Brave tab and sign in.</li><li>Click <b>▶ Run Teams</b>. When Brave asks, click <b>Connect</b> in the extension popup and pick the Teams tab.</li></ol>Only one program can use the extension at a time: close other tools that use it.</div>
-  <div class="row"><button id="tRun" class="run">▶ Run Teams</button><button id="appRestart" title="Close and reopen this app (reconnects Teams)">↻ Restart app</button><button id="tPlug" class="run" title="Use the Playwright MCP Bridge extension in your own browser (Brave)">🔌 Plugin</button></div><span id="tBadge" hidden>● off</span></div>
- <div class="card"><h3>Alerts <button id="aClear" class="mini">clear</button></h3><div id="tLog" class="alerts"><span class="hint">No alerts. Messages addressed to you show here.</span></div></div>
- <div class="card"><h3>Current call</h3><div id="callInfo" class="hint">Not in a call.</div><div id="callMuted" class="warnline" hidden>Your Teams mic is muted: others won't hear the sample.</div><div id="callPad"></div></div>
-</section>
+ 
+</div>
+<label>Volume <input type="range" id="vol" min="0" max="1" step="0.01" value="0.8"></label>
+<select id="micOut"></select><select id="monOut"></select><select id="micIn"></select>
 <section id="flow">
  <div class="col"><h3>Sources</h3>
   <div class="node" id="nSounds"><b>Sounds</b><span id="playing">idle</span></div>
@@ -27,17 +21,47 @@
   <div class="node" id="nMic"><b>Virtual mic → Discord/Teams</b><span id="micName"></span><span id="discName" class="need"></span><i class="bar"><u id="mMic"></u></i></div>
   <div class="node" id="nMon"><b>Headphones</b><span id="monName"></span><i class="bar"><u id="mMon"></u></i></div></div>
 </section>
-<section id="voice"><div class="row"><button id="vBtn" title="Press to start, press again to stop">🎙 Voice command</button><input id="vText" placeholder="or type: in the guignole chat say hello" maxlength="500"><button id="vSend">Run</button></div><div id="vYN" class="row" hidden><button id="vYes" class="run">✔ Yes (Enter)</button><button id="vNo">✖ No (Esc)</button></div><div id="vStatus" class="hint">Say: "in the guignole chat say hello", "play MIAOU", "mute", "unmute", "leave". Chat, join and leave ask for a spoken yes.</div></section>
-<section class="row" id="tabs"></section>
+</div>
+<div id="pAudio" class="panel"><div id="aio">
+<div class="acol"><h3>Inputs</h3>
+ <div class="acard" id="cRc"><div class="ah"><b>🎤 Real mic</b><label class="sw"><input type="checkbox" id="rcOn"><span class="knob"></span></label></div><div class="as" id="rcName"></div><i class="bar"><u id="rcM"></u></i>
+  <div class="at"><label><input type="checkbox" id="rcCall"> → call</label><label><input type="checkbox" id="rcHp"> → headphones</label><button id="rcMute">🎤 live</button><button class="chg" data-pick="pkIn">change</button></div><div class="pick" id="pkIn" hidden></div><div class="warnline" id="rcWarn" hidden></div></div>
+ <div class="acard" id="cSp"><div class="ah"><b>🔊 Samples</b><label class="sw"><input type="checkbox" id="spOn"><span class="knob"></span></label></div><div class="as" id="spName">idle</div>
+  <div class="at"><label><input type="checkbox" id="spCall"> → call</label><label><input type="checkbox" id="spHp"> → headphones</label><label class="vl">vol <span id="volSlot"></span></label></div></div>
+ <div class="acard" id="cVc"><div class="ah"><b>🎙 Voice assistant mic</b><label class="sw"><input type="checkbox" id="vcOn"><span class="knob"></span></label></div><div class="as" id="vcName"></div><div class="as" id="vcState"></div></div>
+ <div class="acard off" id="cCa"><div class="ah"><b>🎧 Teams / call audio</b><label class="sw"><input type="checkbox" id="caOn" disabled><span class="knob"></span></label></div><div class="as">Not available yet: call audio is heard through Teams itself.</div></div>
+</div>
+<div class="acol"><h3>Outputs</h3>
+ <div class="acard" id="cVm"><div class="ah"><b>🎚 Virtual mic → Teams / Discord</b><label class="sw"><input type="checkbox" id="vmOn"><span class="knob"></span></label></div><div class="as" id="vmName"></div><div class="as need" id="vmHint"></div><i class="bar"><u id="vmM"></u></i>
+  <div class="at"><button class="chg" data-pick="pkVm">change</button></div><div class="pick" id="pkVm" hidden></div><p id="warn" class="warn" hidden>No virtual cable found (e.g. "CABLE Input"). Install VB-Cable, then restart. See README.</p></div>
+ <div class="acard" id="cHp"><div class="ah"><b>🎧 Headphones</b><label class="sw"><input type="checkbox" id="hpOn"><span class="knob"></span></label></div><div class="as" id="hpName"></div><i class="bar"><u id="hpM"></u></i>
+  <div class="at"><button class="chg" data-pick="pkHp">change</button></div><div class="pick" id="pkHp" hidden></div></div>
+</div></div></div>
+<div id="pSounds" class="panel" hidden><div class="row"><button id="editTog" title="Show boost / move / rename / remove on each sound">✎ Edit</button></div><section class="row" id="tabs"></section>
 <div id="grid"></div>
 <div id="gridEnd"></div>
-<details id="setup"><summary>Setup, import &amp; folders</summary>
-<section class="row"><label>Volume <input type="range" id="vol" min="0" max="1" step="0.01" value="0.8"></label>
- <label>Virtual mic output <select id="micOut"></select></label>
- <label>Headphones <select id="monOut"></select></label>
- <label>Real mic <select id="micIn"></select></label>
+</div>
+<div id="pTeams" class="panel" hidden><section id="tCards">
+ <div class="card brief" id="briefCard"><h3>☀ Morning brief <button id="briefGo" class="mini">refresh</button></h3><div id="briefNote" class="hint">Click ▶ Run Teams to load it.</div><div id="briefSum"></div><div id="briefUnread" class="blist"></div><div id="briefMeet" class="blist"></div></div>
+ <div class="card"><h3>Teams</h3><div id="tState" class="big">● Not connected</div><div id="tStatus2" class="hint"></div>
+  <div id="plugHelp" class="hint help" hidden><b>First time? Connect Teams through Brave:</b><ol><li>In Brave, install the <b>Playwright MCP Bridge</b> extension (Chrome Web Store) and keep Brave open.</li><li>Open Teams in a Brave tab and sign in.</li><li>Click <b>▶ Run Teams</b>. When Brave asks, click <b>Connect</b> in the extension popup and pick the Teams tab.</li></ol>Only one program can use the extension at a time: close other tools that use it.</div>
+  <div class="row"><button id="tRun" class="run">▶ Run Teams</button><button id="appRestart" title="Close and reopen this app (reconnects Teams)">↻ Restart app</button><button id="tPlug" class="run" title="Use the Playwright MCP Bridge extension in your own browser (Brave)">🔌 Plugin</button></div><span id="tBadge" hidden>● off</span></div>
+ <div class="card"><h3>Alerts <button id="aClear" class="mini">clear</button></h3><div id="tLog" class="alerts"><span class="hint">No alerts. Messages addressed to you show here.</span></div></div>
+ <div class="card"><h3>Current call</h3><div id="callInfo" class="hint">Not in a call.</div><div id="callMuted" class="warnline" hidden>Your Teams mic is muted: others won't hear the sample.</div><div id="callPad"></div></div>
 </section>
-<p id="warn" class="warn" hidden>No virtual cable found (e.g. "CABLE Input"). Install VB-Cable, then restart. See README.</p>
+<details id="teams" open><summary>Advanced Teams settings</summary>
+ <div class="row"><button id="tLaunch">Launch Chrome for Teams</button><button id="tConn">Connect</button><label><input type="checkbox" id="tListen"> Listen for mentions</label><label><input type="checkbox" id="tSelf" checked> Ignore my own name</label><label title="Open the browser and read Teams when this app starts"><input type="checkbox" id="tAuto"> Connect Teams at app start (default: on demand)</label></div>
+ <div class="row"><label title="Optional. Sets PLAYWRIGHT_MCP_EXTENSION_TOKEN for the plugin so the browser extension connects without asking. Stored only in this PC's config.json.">Plugin token <input id="tToken" type="password" size="22" placeholder="optional"></label></div>
+ <div class="row"><label>Aliases <input id="tAlias" size="28" value="Thib, Thibault, Thibu"></label><label>My Teams name <input id="tMe" size="16" placeholder="Thibault Havard"></label></div>
+ <div class="row"><label>Reply folder <select id="tFolder"></select></label><label>Popup (s) <input id="tTimeout" type="number" min="5" max="60" value="15" style="width:4em"></label><label>Cooldown (s) <input id="tCool" type="number" min="5" max="300" value="30" style="width:4em"></label></div>
+ <p id="tStatus" class="msg"></p>
+ <p class="hint">Needs Chrome started with the button above, a Teams call, and live captions turned on (… More → Language and speech → Turn on live captions). Approve with the popup buttons.</p></details>
+</details></div>
+<div id="pVoice" class="panel" hidden><section id="voice"><div class="row"><button id="vBtn" title="Press to start, press again to stop">🎙 Voice command</button><input id="vText" placeholder="or type: in the guignole chat say hello" maxlength="500"><button id="vSend">Run</button></div><div id="vYN" class="row" hidden><button id="vYes" class="run">✔ Yes (Enter)</button><button id="vNo">✖ No (Esc)</button></div><div id="vStatus" class="hint">Say: "in the guignole chat say hello", "play MIAOU", "mute", "unmute", "leave". Chat, join and leave ask for a spoken yes.</div></section>
+</div>
+<div id="pSettings" class="panel" hidden>
+
+
 <section class="row">
  <button id="add">+ Add files</button>
  <input id="url" placeholder="YouTube / web URL" size="40"><button id="imp">Import</button>
@@ -52,12 +76,5 @@
  <div class="row"><span>Pairing code: <b id="brCode">…</b></span><button id="brCopy">Copy link</button><button id="brRot">New code</button><span id="brInfo" class="hint"></span></div>
  <div class="row"><input id="brOrigin" size="28" placeholder="Allow another site, e.g. http://100.1.2.3"><button id="brAllow">Allow</button></div>
  <p class="hint">Open the link in your browser: the PROne Soundboard page then mirrors this app (Teams state, alerts, your samples) and plays through it. Only this PC can connect.</p></details>
-<details id="teams"><summary>Advanced Teams settings</summary>
- <div class="row"><button id="tLaunch">Launch Chrome for Teams</button><button id="tConn">Connect</button><label><input type="checkbox" id="tListen"> Listen for mentions</label><label><input type="checkbox" id="tSelf" checked> Ignore my own name</label><label title="Open the browser and read Teams when this app starts"><input type="checkbox" id="tAuto" checked> Brief at app start</label></div>
- <div class="row"><label title="Optional. Sets PLAYWRIGHT_MCP_EXTENSION_TOKEN for the plugin so the browser extension connects without asking. Stored only in this PC's config.json.">Plugin token <input id="tToken" type="password" size="22" placeholder="optional"></label></div>
- <div class="row"><label>Aliases <input id="tAlias" size="28" value="Thib, Thibault, Thibu"></label><label>My Teams name <input id="tMe" size="16" placeholder="Thibault Havard"></label></div>
- <div class="row"><label>Reply folder <select id="tFolder"></select></label><label>Popup (s) <input id="tTimeout" type="number" min="5" max="60" value="15" style="width:4em"></label><label>Cooldown (s) <input id="tCool" type="number" min="5" max="300" value="30" style="width:4em"></label></div>
- <p id="tStatus" class="msg"></p>
- <p class="hint">Needs Chrome started with the button above, a Teams call, and live captions turned on (… More → Language and speech → Turn on live captions). Approve with the popup, Ctrl+Alt+Enter, or Cancel with Ctrl+Alt+Backspace.</p></details>
-</details>
+</div>
 </main><script type="module" src="renderer.js"></script></body></html>
