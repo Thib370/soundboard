@@ -2,7 +2,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
 <link rel="stylesheet" href="style.css"></head><body><main>
 <header id="bar"><div id="air" class="off"><label class="tog"><input type="checkbox" id="send"><span id="airTxt">MIC OFF</span></label><span id="airSub">Sounds stay in your headphones</span></div><p id="msg" class="msg"></p></header>
-<nav id="nav" class="row"><button class="ntab on" data-p="pAudio">Audio</button><button class="ntab" data-p="pSounds">Sounds</button><button class="ntab" data-p="pTeams">Teams</button><button class="ntab" data-p="pVoice">Voice</button><button class="ntab" data-p="pAssistant">Assistant</button><button class="ntab" data-p="pSettings">Settings</button><button id="stop" title="Esc">■ STOP</button></nav>
+<nav id="nav" class="row"><button class="ntab on" data-p="pAudio">Audio</button><button class="ntab" data-p="pSounds">Sounds</button><button class="ntab" data-p="pTeams">Teams</button><button class="ntab" data-p="pVoice">Voice</button><button class="ntab" data-p="pAssistant">Assistant</button><button class="ntab" data-p="pTrain">Training</button><button class="ntab" data-p="pSettings">Settings</button><button id="stop" title="Esc">■ STOP</button></nav>
 <div id="legacy" hidden><div class="row"> <label title="What you hear in your headphones. Independent of what the call receives. Use headphones, not speakers, when your voice is included.">Monitor <select id="monMode"><option value="off">Off</option><option value="sounds">Sounds only</option><option value="both">Sounds + my voice</option><option value="voice">My voice only</option></select></label>
  <label><input type="checkbox" id="mix"> Mix my real mic</label>
  <button id="micMute" title="Mute your real mic towards the call (virtual mic). Sounds keep playing.">🎤 Mic: live</button> <label title="Also mute your voice in your own headphones"><input type="checkbox" id="muteHp"> headphones too</label>
@@ -69,6 +69,16 @@
  <div id="asChat"></div><div id="asAsk"></div>
  <div class="row"><button id="asMic" title="Speak to the assistant">🎙</button><input id="asText" placeholder="Type or press 🎙 and speak…" maxlength="2000" style="flex:1"><button id="asSend">Send</button><button id="asStop">■ Stop</button></div>
  <p class="hint">While this tab is open, everything you say goes to the agent. Every tool call asks permission (say yes / no, or use the buttons); physical actions are confirmed on screen only.</p>
+</div>
+<div id="pTrain" class="panel" hidden>
+ <div class="row"><b id="trProg"></b><label>Engine <select id="trEngine"></select></label><button id="trBest" title="Use the engine with the lowest error on your recordings">Use best</button><span id="trStat" class="hint"></span></div>
+ <div class="acard" id="trCard"><div class="as" id="trLang"></div><div id="trSent" class="big" style="font-size:1.3rem;color:#eee;white-space:normal"></div>
+  <div class="row"><button id="trRec" class="run">● Record</button><button id="trSkip">Skip</button></div><div id="trRes"></div></div>
+ <h3 class="hint">Scores on your voice (lower is better)</h3><div id="trScores" class="hint"></div>
+ <h3 class="hint">Personal glossary (heard → meant)</h3><div class="row"><input id="glA" placeholder="heard, e.g. chasse" size="16"><span>→</span><input id="glB" placeholder="meant, e.g. chat" size="16"><button id="glAdd">Add</button></div><div id="glList" class="hint"></div>
+ <h3 class="hint">Voice print (only your voice triggers actions)</h3><div class="row"><button id="vpEnroll">Enroll from my recordings</button><label><input type="checkbox" id="vpOn"> Only react to my voice</label><label>threshold <input type="range" id="vpThr" min="0.1" max="0.9" step="0.01" value="0.45" style="width:110px"><em id="vpThrT">0.45</em></label><span id="vpStat" class="hint"></span></div>
+ <h3 class="hint">Data (stays on this PC: %APPDATA%\soundboard-mic\training)</h3><div class="row"><button id="trExp">Export a copy…</button><button id="trClr">Delete all recordings</button></div>
+ <p class="hint">Read each sentence naturally, as you would speak to the assistant. About 60 sentences ≈ 10 minutes; the more, the better the scores. Use the mic you use for calls.</p>
 </div>
 <div id="pSettings" class="panel" hidden>
 

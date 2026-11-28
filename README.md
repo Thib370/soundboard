@@ -95,3 +95,6 @@ Teams/the Playwright plugin no longer start with the app (`teams.autoStart` fals
 
 ## Speech-to-text engine
 Primary: whisper.cpp `whisper-server` (CUDA build, `ggml-large-v3-turbo-q5_0`, port 8796, GPU) with a prompt for a French speaker (FR/EN, accented English) + the vocabulary hint. Fallbacks: Parakeet v3 (`voice-server.js`), then Whisper small/base CLI. Files in `%APPDATA%\soundboard-mic\whisper\` (`cuda\Release\whisper-server.exe`). First launch after a CUDA update can take ~45 s (JIT).
+
+## Training tab
+Guided FR/EN sentences (≈10 min): each recording is saved in `%APPDATA%\soundboard-mic\training\wav` and scored (WER) with every installed engine (whisper turbo GPU, Parakeet v3, Canary 180M, Cohere Transcribe). "Use best" picks the engine for your voice. Personal glossary (heard → meant) is applied to every transcript and fed to the model as a hint. Voice print (WeSpeaker CAM++ via the speech service): enroll from the recordings, optional "only react to my voice" with a threshold. Export a copy to any folder (e.g. the NAS) from the tab. Recordings never go in git.

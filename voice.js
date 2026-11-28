@@ -40,14 +40,29 @@ async function whisperTurbo(wavPath, lang, hint) {
   if (!/^(english|french)$/i.test(r.lang) || r.p < 0.6) { const [fr, en] = await Promise.all([wsCall(wavPath, 'fr', hint), wsCall(wavPath, 'en', hint)]); r = fr.conf >= en.conf ? fr : en; }
   return r.text;
 }
+let post = t => t, extraHint = () => '';
+/** Personal glossary hooks (train.js): corrections applied to every transcript, glossary words fed to the model as a hint. */
+const setPersonal = (apply, hint) => { post = apply; extraHint = hint; };
+/** One engine by id: turbo (Whisper large-v3-turbo GPU), parakeet / canary / cohere (sherpa-onnx service), cli (Whisper CLI). */
+async function engineRun(id, dataDir, wavPath, lang, hint) {
+  if (id === 'turbo') return whisperTurbo(wavPath, lang, hint);
+  if (id === 'cli') return transcribeWhisper(dataDir, wavPath, lang, hint, false);
+  const q = `?engine=${id}&lang=${lang && lang !== 'auto' ? lang : ''}`, r = await fetch(base() + '/stt' + q, { method: 'POST', headers: hdr(), body: fs.readFileSync(wavPath), signal: AbortSignal.timeout(60000) });
+  if (!r.ok) throw new Error('speech service ' + r.status); return String((await r.json()).text || '').trim();
+}
+async function engineList(dataDir) {
+  const out = []; if (fs.existsSync(wsModel(dataDir))) out.push('turbo');
+  try { const r = await fetch(base() + '/health', { headers: hdr(), signal: AbortSignal.timeout(2000) }); if (r.ok) out.push(...((await r.json()).engines || [])); } catch {}
+  return out;
+}
 async function transcribe(dataDir, wavPath, lang, hint, fast) {
   try { const b = fs.readFileSync(wavPath); let pk = 0; for (let i = 44; i + 1 < b.length; i += 2) { const s = Math.abs(b.readInt16LE(i)); if (s > pk) pk = s; } if (pk < 400) return ''; } catch {} // essentially silent: nothing to transcribe (models invent text on silence)
-  if (fs.existsSync(wsModel(dataDir))) { try { const t = await whisperTurbo(wavPath, lang, hint); if (HALLU.test(t.trim())) return ''; if (t && !/^\W*$/.test(t)) return t; } catch (e) { console.error('Whisper turbo unavailable:', e.message); } }
-  return transcribeFallback(dataDir, wavPath, lang, hint, fast);
-}
-async function transcribeFallback(dataDir, wavPath, lang, hint, fast) {
-  try { const r = await fetch(base() + '/stt', { method: 'POST', headers: hdr(), body: fs.readFileSync(wavPath), signal: AbortSignal.timeout(20000) }); if (r.ok) { const t = (await r.json()).text; if (t) return t; } } catch (e) { console.error('Speech service unavailable, using Whisper:', e.message); } // best model first (Parakeet v3, ~0.1 s); Whisper stays as fallback
-  return transcribeWhisper(dataDir, wavPath, lang, hint, fast);
+  const h = [hint, extraHint()].filter(Boolean).join(' '), chosen = vcfg().engine || 'turbo';
+  for (const id of [...new Set([chosen, 'turbo', 'parakeet'])]) {
+    if (id === 'turbo' && !fs.existsSync(wsModel(dataDir))) continue;
+    try { const t = await engineRun(id, dataDir, wavPath, id === 'turbo' ? lang : (lang && lang !== 'auto' ? lang : 'fr'), h); if (HALLU.test(t.trim())) return ''; if (t && !/^\W*$/.test(t)) return post(t); } catch (e) { console.error('Engine ' + id + ' failed:', e.message); }
+  }
+  return post(await transcribeWhisper(dataDir, wavPath, lang, hint, fast));
 }
 function transcribeWhisper(dataDir, wavPath, lang, hint, fast) {
   const dir = path.join(dataDir, 'whisper'), cli = path.join(dir, 'Release', 'whisper-cli.exe'), model = (fast ? ['ggml-base.bin'] : ['ggml-small.bin', 'ggml-base.bin']).map(f => path.join(dir, f)).find(f => fs.existsSync(f) && fs.statSync(f).size > 1e8) || path.join(dir, 'ggml-base.bin'), prompt = fast ? (hint || '') : 'Commands: envoie, dis, dans le chat, in the chat say, joue, play, mute, unmute, raccroche, leave, join. ' + (hint || '');
@@ -105,4 +120,4 @@ function speak(text, wavOut) {
   };
   return (q = q.then(job, job));
 }
-module.exports = { startWhisper, stopSpeaking, startServer, stopServer, configure, transcribe, parse, parseLLM, yesNo, speak };
+module.exports = { engineRun, engineList, setPersonal, startWhisper, stopSpeaking, startServer, stopServer, configure, transcribe, parse, parseLLM, yesNo, speak };

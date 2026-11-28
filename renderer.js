@@ -396,3 +396,48 @@ setInterval(() => $('asMic').classList.toggle('rec', !!vRec), 300);
 $('asTrust').onchange = async () => { if ($('asTrust').checked && !confirm('Trust mode: the model will run tools (edit files, shell…) without asking until you press STOP AI or restart the app. Physical actions (shutdown…) still need an on-screen confirm. Enable?')) { $('asTrust').checked = false; return; } await AS('trust', { on: $('asTrust').checked }); document.body.classList.toggle('trust', $('asTrust').checked); };
 const aiStop = async () => { try { vAbort(); await AS('stopAll'); } catch {} $('asTrust').checked = false; document.body.classList.remove('trust'); say('AI stopped: agent work interrupted, speech and listening cut, trust mode off.'); asPoll(); };
 $('aiStop').onclick = aiStop; window.api.onVoiceAbort && window.api.onVoiceAbort(() => vAbort());
+
+// ---- Training tab: guided sentences, per-engine scores, glossary, voice print ----
+const TR = (k, a) => window.api.tr(k, a);
+let trList = [], trCur = null, trRecState = null; const trSkipSet = new Set();
+const pct = x => x == null ? '–' : Math.round(x * 100) + '%';
+async function trRefresh() {
+  trList = await TR('sentences'); const done = trList.filter(s => s.done).length; $('trProg').textContent = done + ' / ' + trList.length + ' recorded';
+  trCur = trList.find(s => !s.done && !trSkipSet.has(s.lang + s.text)) || trList.find(s => !s.done) || null;
+  $('trSent').textContent = trCur ? trCur.text : 'All sentences recorded. Thank you!'; $('trLang').textContent = trCur ? (trCur.lang === 'fr' ? '🇫🇷 French' : '🇬🇧 English (speak naturally, with your own accent)') : ''; $('trRec').disabled = !trCur;
+  const sc = await TR('scores'); $('trScores').innerHTML = sc.length ? '<table><tr><th>Engine</th><th>Overall</th><th>French</th><th>English</th><th>Speed</th><th>n</th></tr>' + sc.map((s, i) => `<tr><td>${i ? '' : '★ '}${esc(s.engine)}</td><td>${pct(s.wer)}</td><td>${pct(s.fr)}</td><td>${pct(s.en)}</td><td>${s.ms} ms</td><td>${s.n}</td></tr>`).join('') + '</table>' : 'No scores yet: record a few sentences.';
+  trBestEngine = sc.length ? sc[0].engine : null;
+  const g = await TR('glossary'); $('glList').innerHTML = Object.entries(g).map(([a, b]) => `<span class="gl">${esc(a)} → ${esc(b)} <a data-k="${esc(a)}">✖</a></span> `).join('') || 'No corrections yet.';
+  $('glList').querySelectorAll('a').forEach(a => a.onclick = async () => { const g2 = await TR('glossary'); delete g2[a.dataset.k]; await TR('setGlossary', { g: g2 }); trRefresh(); });
+  const se = await TR('settings'); const eg = await TR('engines'); const sel = $('trEngine'); sel.replaceChildren(); eg.forEach(e => sel.add(new Option(e, e))); sel.value = se.engine; $('vpOn').checked = se.voiceprint; $('vpThr').value = se.threshold; $('vpThrT').textContent = (+se.threshold).toFixed(2);
+  const n = await TR('enrolled'); $('vpStat').textContent = n ? 'enrolled from ' + n + ' recordings' : 'not enrolled';
+}
+let trBestEngine = null;
+async function trStartRec() {
+  const id = $('micIn').value; const stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: id && id !== 'default' ? { exact: id } : undefined, echoCancellation: true, noiseSuppression: true } });
+  const ctx = new AudioContext(), src = ctx.createMediaStreamSource(stream), proc = ctx.createScriptProcessor(4096, 1, 1), chunks = []; proc.onaudioprocess = e => chunks.push(new Float32Array(e.inputBuffer.getChannelData(0))); src.connect(proc); proc.connect(ctx.destination);
+  trRecState = { stream, ctx, proc, chunks, t: setTimeout(trStopRec, 20000) }; $('trRec').textContent = '■ Stop'; $('trRec').classList.add('rec'); $('trStat').textContent = 'Recording… read the sentence, then press Stop';
+}
+async function trStopRec() {
+  const s = trRecState; if (!s) return; trRecState = null; clearTimeout(s.t); s.proc.disconnect(); s.stream.getTracks().forEach(t => t.stop());
+  const n = s.chunks.reduce((a, c) => a + c.length, 0), all = new Float32Array(n); let o = 0; for (const c of s.chunks) { all.set(c, o); o += c.length; } const rate = s.ctx.sampleRate; s.ctx.close();
+  $('trRec').textContent = '● Record'; $('trRec').classList.remove('rec'); if (n < rate * 0.6) { $('trStat').textContent = 'Too short, try again'; return; }
+  let pk = 0; for (let i = 0; i < n; i++) { const a = Math.abs(all[i]); if (a > pk) pk = a; } if (pk > 0.01 && pk < 0.5) { const g = Math.min(0.8 / pk, 12); for (let i = 0; i < n; i++) all[i] *= g; }
+  const ratio = rate / 16000, m0 = Math.floor(n / ratio), pad = 6400, m = m0 + 2 * pad, pcm = new Int16Array(m); for (let i = 0; i < m0; i++) pcm[pad + i] = Math.max(-1, Math.min(1, all[Math.floor(i * ratio)])) * 32767;
+  const buf = new ArrayBuffer(44 + m * 2), v = new DataView(buf), w = (p, t) => [...t].forEach((ch, i) => v.setUint8(p + i, ch.charCodeAt(0)));
+  w(0, 'RIFF'); v.setUint32(4, 36 + m * 2, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, m * 2, true); new Int16Array(buf, 44).set(pcm);
+  $('trStat').textContent = 'Scoring with every engine…'; $('trRec').disabled = true;
+  try { const rec = await TR('save', { lang: trCur.lang, text: trCur.text, wav: buf }); $('trRes').innerHTML = '<table><tr><th>Engine</th><th>Heard</th><th>Error</th></tr>' + Object.entries(rec.results).map(([e, x]) => `<tr><td>${esc(e)}</td><td>${esc(x.text || x.error || '')}</td><td>${pct(x.wer)}</td></tr>`).join('') + '</table>'; $('trStat').textContent = 'Saved. Next sentence ready.'; }
+  catch (e) { $('trStat').textContent = e.message; }
+  await trRefresh();
+}
+$('trRec').onclick = () => trRecState ? trStopRec() : trStartRec().catch(e => { $('trStat').textContent = 'Mic: ' + e.message; });
+$('trSkip').onclick = () => { if (trCur) { trSkipSet.add(trCur.lang + trCur.text); trRefresh(); } };
+$('trEngine').onchange = () => TR('setSettings', { engine: $('trEngine').value });
+$('trBest').onclick = async () => { if (!trBestEngine) return; await TR('setSettings', { engine: trBestEngine }); $('trStat').textContent = 'Engine set to ' + trBestEngine; trRefresh(); };
+$('glAdd').onclick = async () => { const a = $('glA').value.trim(), b = $('glB').value.trim(); if (!a || !b) return; const g = await TR('glossary'); g[a] = b; await TR('setGlossary', { g }); $('glA').value = $('glB').value = ''; trRefresh(); };
+$('vpEnroll').onclick = async () => { $('vpStat').textContent = 'enrolling…'; try { const n = await TR('enroll'); const sc = await TR('selfScores'); $('vpStat').textContent = 'enrolled from ' + n + ' recordings' + (sc.length ? ' · your own similarity ' + Math.min(...sc).toFixed(2) + '–' + Math.max(...sc).toFixed(2) : ''); } catch (e) { $('vpStat').textContent = e.message; } };
+$('vpOn').onchange = () => TR('setSettings', { voiceprint: $('vpOn').checked }); $('vpThr').oninput = () => { $('vpThrT').textContent = (+$('vpThr').value).toFixed(2); }; $('vpThr').onchange = () => TR('setSettings', { threshold: +$('vpThr').value });
+$('trExp').onclick = async () => { try { const d = await TR('export'); if (d) $('trStat').textContent = 'Exported to ' + d; } catch (e) { $('trStat').textContent = e.message; } };
+$('trClr').onclick = async () => { if (confirm('Delete ALL training recordings and scores? (glossary and settings stay)')) { await TR('clear'); trRefresh(); } };
+document.querySelectorAll('.ntab').forEach(b => b.addEventListener('click', () => { if (b.dataset.p === 'pTrain') trRefresh().catch(e => { $('trStat').textContent = e.message; }); }));

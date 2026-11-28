@@ -54,7 +54,7 @@ teams.cfgProvider = () => ({ ...(load().teams || {}), endpoint: 'http://127.0.0.
 const { Assistant } = require('./assistant.js'), { yesNo } = require('./voice.js');
 const assistant = new Assistant({ file: path.join(data(), 'assistant.json'), speak: t => voice.speak(t), listen: () => send('voice-listen'), notify: (k, d) => send('as-update', k, d), yesNo });
 const router = createRouter({ agent: assistant,  getConnector: () => teams, speak: t => voice.speak(t), play: id => send('play', id), stop: () => send('stop'), sounds: () => load().sounds || [], status: s => { send('voice-status', s); try { fs.appendFileSync(path.join(data(), 'voice.log'), new Date().toISOString() + ' ' + s.state + ' ' + (s.msg || s.text || '') + '\n'); } catch {} }, model: (load().teams || {}).model, listen: () => send('voice-listen'), brief: () => runBrief(), micMute: v => send('mic-mute', v), llmUrl: () => (load().voice || {}).ollamaUrl });
-let aiAbortAt = 0;
+let aiAbortAt = 0, trainer = null;
 async function voiceAudio(buf) {
   const started = Date.now();
   try {
@@ -62,6 +62,7 @@ async function voiceAudio(buf) {
     send('voice-status', { state: 'thinking', msg: 'Transcribing…' });
     const text = await voice.transcribe(data(), f, (load().voice || {}).lang, router.isPending() ? 'yes, no, oui, non, ok, cancel, annule, send, envoie.' : 'Names: ' + (load().sounds || []).map(s => s.name).slice(0, 30).join(', ') + ', Guignols, Daily meeting.', router.isPending()); fs.unlink(f, () => {});
     if (!text) return send('voice-status', { state: 'idle', msg: 'Heard nothing' });
+    if (trainer && trainer.settings().voiceprint && trainer.enrolled()) { const s = await trainer.verify(f).catch(() => null); if (s !== null && s < trainer.settings().threshold) { send('voice-status', { state: 'idle', msg: 'Voice not recognized (' + s.toFixed(2) + '), ignored' }); return; } }
     if (aiAbortAt > started) return send('voice-status', { state: 'idle', msg: 'Cancelled' });
     await router.handleText(text);
   } catch (e) { send('voice-status', { state: 'idle', msg: 'Voice error: ' + e.message.slice(0, 100) }); }
@@ -98,7 +99,11 @@ if (process.argv.includes('--relaunched')) Atomics.wait(new Int32Array(new Share
 const gotLock = app.requestSingleInstanceLock(); if (!gotLock) app.quit();
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 app.whenReady().then(() => {
-  if (!gotLock) return; voice.configure(data(), () => load().voice || {}); voice.startServer(data(), (load().voice || {}).node).then(s => jlog('speech service: ' + s)); voice.startWhisper(data()).then(s => jlog('whisper turbo: ' + s));
+  if (!gotLock) return; voice.configure(data(), () => ({ ...(load().voice || {}), engine: trainer ? trainer.settings().engine : 'turbo' }));
+  trainer = require('./train.js').create({ dir: path.join(data(), 'training'),
+    engines: { list: () => voice.engineList(data()), run: (e, f, lang, h) => voice.engineRun(e, data(), f, lang, h) },
+    embed: async f => { const r = await fetch('http://127.0.0.1:8795/embed', { method: 'POST', body: fs.readFileSync(f), signal: AbortSignal.timeout(30000) }); if (!r.ok) throw new Error('voice print model unavailable'); return (await r.json()).embedding; } });
+  voice.setPersonal(t => trainer.apply(t), () => trainer.hint()); voice.startServer(data(), (load().voice || {}).node).then(s => jlog('speech service: ' + s)); voice.startWhisper(data()).then(s => jlog('whisper turbo: ' + s));
   const bf = () => path.join(data(), 'bridge.json');
   bridge = startBridge({
     getCfg: () => { try { return { bridge: JSON.parse(fs.readFileSync(bf(), 'utf8')) }; } catch { return {}; } },
@@ -107,6 +112,26 @@ app.whenReady().then(() => {
     onCommand: c => c.t === 'stop' ? send('stop') : c.t === 'micmute' ? send('mic-mute', !!c.muted) : c.t === 'voice' ? router.handleText(c.text) : c.t === 'leave' ? teams.leave().then(r => send('teams-log', { t: Date.now(), msg: r }), e => send('teams-log', { t: Date.now(), msg: 'Leave failed: ' + e.message })) : c.t === 'mute' ? teams.setMute(c.muted).then(r => send('teams-log', { t: Date.now(), msg: r }), e => send('teams-log', { t: Date.now(), msg: 'Mute failed: ' + e.message })) : c.t === 'brief' ? runBrief() : c.t === 'join' ? joinAndPlay(c) : send('play', c.id),
   });
   ipcMain.on('voice-audio', (_, buf) => voiceAudio(buf));
+  ipcMain.handle('tr', async (_, k, a = {}) => {
+    switch (k) {
+      case 'sentences': return trainer.sentences();
+      case 'save': return trainer.save({ lang: a.lang, text: a.text, wav: a.wav });
+      case 'records': return trainer.records().slice(-40).reverse();
+      case 'scores': return trainer.scores();
+      case 'settings': return trainer.settings();
+      case 'setSettings': return trainer.setSettings({ ...(typeof a.engine === 'string' ? { engine: a.engine } : {}), ...(typeof a.voiceprint === 'boolean' ? { voiceprint: a.voiceprint } : {}), ...(typeof a.threshold === 'number' ? { threshold: Math.max(0.1, Math.min(0.9, a.threshold)) } : {}) });
+      case 'engines': return voice.engineList(data());
+      case 'glossary': return trainer.glossary();
+      case 'setGlossary': return trainer.setGlossary(a.g);
+      case 'remove': return trainer.remove(String(a.id));
+      case 'clear': return trainer.clear();
+      case 'export': { const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'], title: 'Export voice data to…' }); return r.canceled ? null : trainer.export(r.filePaths[0]); }
+      case 'enroll': return trainer.enroll();
+      case 'enrolled': return trainer.enrolled();
+      case 'selfScores': return trainer.selfScores();
+    }
+    throw new Error('unknown');
+  });
   ipcMain.handle('as', async (_, m, a = {}) => {
     switch (m) {
       case 'active': assistant.tabActive = !!a.on; return true;

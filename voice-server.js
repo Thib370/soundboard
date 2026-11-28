@@ -8,9 +8,10 @@ const body = req => new Promise((res, rej) => { const c = []; let n = 0; req.on(
 http.createServer(async (req, res) => {
   try {
     if (token && req.headers['x-sb-token'] !== token) { res.writeHead(401); return res.end(); }
-    if (req.method === 'GET' && req.url === '/health') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ ok: true, stt: stt.available(dataDir), tts: tts.available(dataDir) })); }
+    if (req.method === 'GET' && req.url === '/health') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ ok: true, stt: stt.available(dataDir), tts: tts.available(dataDir), engines: stt.list(dataDir), speaker: stt.spkAvailable(dataDir) })); }
     const tmp = path.join(os.tmpdir(), 'sbv-' + Date.now() + '-' + Math.random().toString(36).slice(2) + '.wav');
-    if (req.method === 'POST' && req.url === '/stt') { fs.writeFileSync(tmp, await body(req)); try { const text = await stt.transcribe(dataDir, tmp); res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ text })); } finally { fs.unlink(tmp, () => {}); } }
+    if (req.method === 'POST' && req.url.startsWith('/embed')) { fs.writeFileSync(tmp, await body(req)); try { const e = stt.embed(dataDir, tmp); res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ embedding: e })); } finally { fs.unlink(tmp, () => {}); } }
+    if (req.method === 'POST' && req.url.startsWith('/stt')) { const q = new URL(req.url, 'http://x').searchParams; fs.writeFileSync(tmp, await body(req)); try { const text = await stt.transcribe(dataDir, tmp, q.get('engine') || 'parakeet', q.get('lang') || ''); res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ text })); } finally { fs.unlink(tmp, () => {}); } }
     if (req.method === 'POST' && req.url === '/tts') { const { text } = JSON.parse((await body(req)).toString()); tts.synth(dataDir, String(text), tmp); const b = fs.readFileSync(tmp); fs.unlink(tmp, () => {}); res.writeHead(200, { 'content-type': 'audio/wav' }); return res.end(b); }
     res.writeHead(404); res.end();
   } catch (e) { res.writeHead(500, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: String(e.message).slice(0, 200) })); }
