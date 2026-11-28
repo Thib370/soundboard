@@ -31,7 +31,7 @@ function create({ dir, engines, embed }) {
       if (!SENT[lang] || !SENT[lang].includes(text)) throw new Error('unknown sentence'); fs.mkdirSync(wavDir, { recursive: true });
       const id = Date.now().toString(36), file = path.join(wavDir, id + '.wav'); fs.writeFileSync(file, Buffer.from(wav));
       const results = {}; for (const e of await engines.list()) { const t0 = Date.now(); try { const h = await engines.run(e, file, lang, ''); results[e] = { text: h, wer: +wer(text, h).toFixed(3), ms: Date.now() - t0 }; } catch (err) { results[e] = { text: '', wer: 1, error: String(err.message).slice(0, 80) }; } }
-      const rec = { id, lang, text, at: new Date().toISOString(), cap: 2, peak, zcr, results }; // cap 2 = fixed capture (sinc resample, no browser DSP) fs.appendFileSync(ds, JSON.stringify(rec) + '\n'); return rec;
+      const rec = { id, lang, text, at: new Date().toISOString(), cap: 2, peak, zcr, results }; /* cap 2 = fixed capture (sinc resample, no browser DSP) */ fs.appendFileSync(ds, JSON.stringify(rec) + '\n'); return rec;
     },
     records,
     /** Old (pre-fix) vs new recordings, to prove the fix: average error of the best engine and signal zero-crossing rate. */
