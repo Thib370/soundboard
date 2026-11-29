@@ -1,6 +1,6 @@
 // Router: spoken/typed text -> intent -> connector action. Platform-agnostic: works with any connector exposing
 // listChats / sendMessage / join / leave / setMute. Irreversible actions (chat send, join, leave) always wait for a spoken "yes".
-const { parse, parseLLM, yesNo } = require('./voice.js');
+const { parse, parseLLM, yesNo, translate, parseTranslate } = require('./voice.js');
 const short = n => { const p = String(n).split(' | ').map(x => x.trim()).filter(Boolean); return p.length > 1 ? p[1] : p[0] || ''; };
 function createRouter({ getConnector, speak, play, stop, sounds, status, model, listen, llmUrl, brief, micMute, agent }) {
   let pending = null, retries = 0;
@@ -35,6 +35,7 @@ function createRouter({ getConnector, speak, play, stop, sounds, status, model, 
         const p = pending; pending = null; if (!yn) return say('Cancelled.'); return await p.run();
       }
       pending = null;
+      const tr = parseTranslate(text); if (tr) { const out = await translate(tr.text, tr.to, model, llmUrl && llmUrl()); return say(out || 'Nothing to translate.'); } // read-only: shows + speaks the translation
       if (agent && agent.active()) { status({ state: 'idle', msg: 'Assistant: ' + text }); return await agent.handle(text); } // Assistant tab open: everything goes to the agent
       const c = getConnector(), it = parse(text) || await parseLLM(text, model, sounds().map(s => s.name), c && c.allChats ? (await c.allChats().catch(() => [])).map(short) : [], llmUrl && llmUrl()).catch(() => null);
       return it ? await execute(it) : say('I did not understand: ' + text);

@@ -117,6 +117,16 @@ async function parseLLM(text, model, names, chats, url) {
   const o = JSON.parse((await r.json()).message.content); return o && o.action && o.action !== 'none' ? o : null;
 }
 
+/** FR<->EN translation through local Ollama (same service as parseLLM). to = 'en' | 'fr'. Returns the translated text only. */
+async function translate(text, to, model, url) {
+  const lang = to === 'fr' ? 'French' : 'English', sys = 'You are a translator. The input may contain speech-recognition errors: fix them silently. Translate it into natural ' + lang + '. Reply with the translation only, no quotes, no comments. If it is already in ' + lang + ', return it corrected.';
+  const r = await fetch((url || 'http://localhost:11434') + '/api/chat', { method: 'POST', body: JSON.stringify({ model: model || 'qwen2.5:7b', stream: false, messages: [{ role: 'system', content: sys }, { role: 'user', content: String(text).slice(0, 2000) }], options: { temperature: 0 } }), signal: AbortSignal.timeout(30000) });
+  if (!r.ok) throw new Error('ollama ' + r.status); return String((await r.json()).message.content || '').trim().replace(/^["«]\s*|\s*["»]$/g, '');
+}
+const TRANS = /^\s*(?:traduis|traduire|traduit|translate)\s+(?:(?:en|to|into)\s+(anglais|english|fran[çc]ais|french)\s*[:,]?\s+(.+)|(.+?)\s+(?:en|to|into|vers)\s+(anglais|english|fran[çc]ais|french))\W*$/is;
+/** "traduis bonjour en anglais" / "translate X to French" -> { to, text } or null. */
+function parseTranslate(t) { const m = TRANS.exec(String(t)); if (!m) return null; const l = (m[1] || m[4]).toLowerCase(); return { to: /^(fr|french)/.test(l) ? 'fr' : 'en', text: (m[2] || m[3]).trim() }; }
+
 let q = Promise.resolve();
 /** Reads the text aloud on the default output (your headphones), queued. The text goes through an env var, never the command line. */
 const speechProcs = new Set();
@@ -133,4 +143,4 @@ function speak(text, wavOut) {
   };
   return (q = q.then(job, job));
 }
-module.exports = { engineRun, engineList, setPersonal, startWhisper, stopSpeaking, startServer, stopServer, configure, transcribe, parse, parseLLM, yesNo, speak };
+module.exports = { translate, parseTranslate, engineRun, engineList, setPersonal, startWhisper, stopSpeaking, startServer, stopServer, configure, transcribe, parse, parseLLM, yesNo, speak };
