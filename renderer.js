@@ -435,3 +435,7 @@ $('vpOn').onchange = () => TR('setSettings', { voiceprint: $('vpOn').checked });
 $('trExp').onclick = async () => { try { const d = await TR('export'); if (d) $('trStat').textContent = 'Exported to ' + d; } catch (e) { $('trStat').textContent = e.message; } };
 $('trClr').onclick = async () => { if (confirm('Delete ALL training recordings and scores? (glossary and settings stay)')) { await TR('clear'); trRefresh(); } };
 document.querySelectorAll('.ntab').forEach(b => b.addEventListener('click', () => { if (b.dataset.p === 'pTrain') trRefresh().catch(e => { $('trStat').textContent = e.message; }); }));
+
+// Spoken language (shared by Voice and Assistant tabs): English by default, forced for the speech models; Auto = detect.
+document.querySelectorAll('.langSel').forEach(s => s.onchange = async () => { await window.api.tr('setSettings', { lang: s.value }); document.querySelectorAll('.langSel').forEach(o => o.value = s.value); });
+window.api.tr('settings').then(s => document.querySelectorAll('.langSel').forEach(o => o.value = s.lang || 'en')).catch(() => {});

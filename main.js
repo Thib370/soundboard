@@ -60,7 +60,7 @@ async function voiceAudio(buf) {
   try {
     const f = path.join(app.getPath('temp'), 'sb-voice-' + Date.now() + '.wav'); fs.writeFileSync(f, Buffer.from(buf));
     send('voice-status', { state: 'thinking', msg: 'Transcribing…' });
-    const text = await voice.transcribe(data(), f, (load().voice || {}).lang, router.isPending() ? 'yes, no, oui, non, ok, cancel, annule, send, envoie.' : 'Names: ' + (load().sounds || []).map(s => s.name).slice(0, 30).join(', ') + ', Guignols, Daily meeting.', router.isPending()); fs.unlink(f, () => {});
+    const text = await voice.transcribe(data(), f, (trainer ? trainer.settings().lang : 'en'), router.isPending() ? 'yes, no, oui, non, ok, cancel, annule, send, envoie.' : 'Names: ' + (load().sounds || []).map(s => s.name).slice(0, 30).join(', ') + ', Guignols, Daily meeting.', router.isPending()); fs.unlink(f, () => {});
     if (!text) return send('voice-status', { state: 'idle', msg: 'Heard nothing' });
     if (trainer && trainer.settings().voiceprint && trainer.enrolled()) { const s = await trainer.verify(f).catch(() => null); if (s !== null && s < trainer.settings().threshold) { send('voice-status', { state: 'idle', msg: 'Voice not recognized (' + s.toFixed(2) + '), ignored' }); return; } }
     if (aiAbortAt > started) return send('voice-status', { state: 'idle', msg: 'Cancelled' });
@@ -120,7 +120,7 @@ app.whenReady().then(() => {
       case 'scores': return trainer.scores();
       case 'compare': return trainer.compare();
       case 'settings': return trainer.settings();
-      case 'setSettings': return trainer.setSettings({ ...(typeof a.engine === 'string' ? { engine: a.engine } : {}), ...(typeof a.voiceprint === 'boolean' ? { voiceprint: a.voiceprint } : {}), ...(typeof a.threshold === 'number' ? { threshold: Math.max(0.1, Math.min(0.9, a.threshold)) } : {}) });
+      case 'setSettings': return trainer.setSettings({ ...(typeof a.engine === 'string' ? { engine: a.engine } : {}), ...(['en', 'fr', 'auto'].includes(a.lang) ? { lang: a.lang } : {}), ...(typeof a.voiceprint === 'boolean' ? { voiceprint: a.voiceprint } : {}), ...(typeof a.threshold === 'number' ? { threshold: Math.max(0.1, Math.min(0.9, a.threshold)) } : {}) });
       case 'engines': return voice.engineList(data());
       case 'glossary': return trainer.glossary();
       case 'setGlossary': return trainer.setGlossary(a.g);

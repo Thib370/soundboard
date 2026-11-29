@@ -21,7 +21,7 @@ function create({ dir, engines, embed }) {
   const writeAll = rs => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(ds, rs.map(r => JSON.stringify(r)).join('\n') + (rs.length ? '\n' : '')); };
   const api = {
     sentences: () => { const done = new Set(records().filter(r => r.cap === 2).map(r => r.lang + '|' + r.text) ); /* only clean recordings count: pre-fix ones stay as the "before" benchmark */ const out = []; for (let i = 0; i < 30; i++) for (const l of ['fr', 'en']) out.push({ lang: l, text: SENT[l][i], done: done.has(l + '|' + SENT[l][i]) }); return out; },
-    settings: () => ({ engine: 'cohere', voiceprint: false, threshold: 0.45, ...rj(st, {}) }),
+    settings: () => ({ lang: 'en', engine: 'cohere', voiceprint: false, threshold: 0.45, ...rj(st, {}) }),
     setSettings: p => { const s = { ...api.settings(), ...p }; wj(st, s); return s; },
     glossary: () => rj(gl, {}),
     setGlossary: g => { const o = {}; for (const [k, v] of Object.entries(g || {})) { const a = String(k).trim().slice(0, 60), b = String(v).trim().slice(0, 60); if (a && b && norm(a) !== norm(b)) o[a] = b; } wj(gl, o); return o; },
