@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, globalShortcut } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, globalShortcut, session, desktopCapturer } = require('electron');
 const fs = require('fs'), path = require('path'), { spawn } = require('child_process');
 const { TeamsConnector: Teams } = require('./connectors/teams.js');
 const voice = require('./voice.js'), { createRouter } = require('./router.js');
@@ -109,7 +109,7 @@ app.whenReady().then(() => {
     getCfg: () => { try { return { bridge: JSON.parse(fs.readFileSync(bf(), 'utf8')) }; } catch { return {}; } },
     saveCfg: c => { fs.mkdirSync(data(), { recursive: true }); const t = bf() + '.tmp'; fs.writeFileSync(t, JSON.stringify(c.bridge, null, 1)); fs.renameSync(t, bf()); },
     validId: id => load().sounds.some(s => s.id === id),
-    onCommand: c => c.t === 'stop' ? send('stop') : c.t === 'micmute' ? send('mic-mute', !!c.muted) : c.t === 'ret' ? send('ret', c.id, !!c.on) : c.t === 'app' ? send('app', c.exe, c.to) : c.t === 'apps' ? send('apps-refresh') : c.t === 'voice' ? router.handleText(c.text) : c.t === 'leave' ? teams.leave().then(r => send('teams-log', { t: Date.now(), msg: r }), e => send('teams-log', { t: Date.now(), msg: 'Leave failed: ' + e.message })) : c.t === 'mute' ? teams.setMute(c.muted).then(r => send('teams-log', { t: Date.now(), msg: r }), e => send('teams-log', { t: Date.now(), msg: 'Mute failed: ' + e.message })) : c.t === 'brief' ? runBrief() : c.t === 'join' ? joinAndPlay(c) : send('play', c.id),
+    onCommand: c => c.t === 'stop' ? send('stop') : c.t === 'micmute' ? send('mic-mute', !!c.muted) : c.t === 'ret' ? send('ret', c.id, !!c.on) : c.t === 'app' ? send('app', c.exe, c.to) : c.t === 'apps' ? send('apps-refresh') : c.t === 'levels' ? send('levels-sub', !!c.on) : c.t === 'voice' ? router.handleText(c.text) : c.t === 'leave' ? teams.leave().then(r => send('teams-log', { t: Date.now(), msg: r }), e => send('teams-log', { t: Date.now(), msg: 'Leave failed: ' + e.message })) : c.t === 'mute' ? teams.setMute(c.muted).then(r => send('teams-log', { t: Date.now(), msg: r }), e => send('teams-log', { t: Date.now(), msg: 'Mute failed: ' + e.message })) : c.t === 'brief' ? runBrief() : c.t === 'join' ? joinAndPlay(c) : send('play', c.id),
   });
   ipcMain.on('voice-audio', (_, buf) => voiceAudio(buf));
   ipcMain.handle('tr', async (_, k, a = {}) => {
@@ -194,7 +194,11 @@ app.whenReady().then(() => {
   ipcMain.on('popup-choice', (_, id) => choose(id));
   win = new BrowserWindow({ width: 680, height: 900, autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.js') } });
   win.webContents.on('console-message', (_e, level, msg, line, src) => { if (level >= 2) jlog('renderer error: ' + msg + ' (' + String(src).split('/').pop() + ':' + line + ')'); });
+  // Headset level: capture what the default output plays (loopback) so the Headphones bar shows real activity.
+  session.defaultSession.setDisplayMediaRequestHandler((_req, cb) => { desktopCapturer.getSources({ types: ['screen'] }).then(s => cb({ video: s[0], audio: 'loopback' }), () => cb({})); });
   win.loadFile('index.html');
+  win.webContents.on('did-finish-load', () => setTimeout(() => win.webContents.executeJavaScript('window.startLoop && window.startLoop()', true).catch(() => {}), 1500));
+  ipcMain.on('bridge-levels', (_, o) => bridge && bridge.pushLevels(o));
   ipcMain.handle('load', () => load());
   ipcMain.handle('save', (_, cfg) => { if (!cfg || typeof cfg !== 'object' || !Array.isArray(cfg.sounds)) throw new Error('Invalid config'); saveCfg(cfg); registerHotkeys(cfg.sounds); });
   ipcMain.handle('read', (_, p) => { if (!okPath(p)) throw new Error('File not allowed'); const b = fs.readFileSync(p); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); });

@@ -285,7 +285,7 @@ function audioUi() {
   $('vcName').textContent = 'records from: ' + optName($('micIn'));
   $('vcState').textContent = s.voiceOn === false ? 'disabled' : vRec ? '● listening…' : 'ready (🎙 in the Voice tab)';
   const mo = optName($('micOut')); $('vmName').textContent = mo; $('vmHint').textContent = $('discName').textContent; $('hpName').textContent = optName($('monOut'));
-  $('vmM').style.width = (s.vmOn === false ? 0 : parseFloat($('mMic').style.width) || 0) + '%'; $('hpM').style.width = (s.hpOn === false ? 0 : parseFloat($('mMon').style.width) || 0) + '%'; $('rcM').style.width = $('mIn').style.width;
+  $('vmM').style.width = (s.vmOn === false ? 0 : parseFloat($('mMic').style.width) || 0) + '%'; $('hpM').style.width = (s.hpOn === false ? 0 : Math.max(parseFloat($('mMon').style.width) || 0, sysLv * 100)) + '%'; if (sysLv > 0.03) $('hpName').textContent += ' ● playing'; $('rcM').style.width = $('mIn').style.width;
 }
 setInterval(() => { try { audioUi(); } catch {} }, 150);
 
@@ -384,6 +384,19 @@ setInterval(() => {
 const retState = () => { const s = cfg ? cfg.settings : {}, o = { cVm: !!s.monOn }; for (const id of Object.keys(RETS)) o[id] = !!(s['ret_' + id] && s['ret_' + id].on); return o; };
 // Phone / bridge toggles a return: same code path as clicking the switch on the PC.
 window.api.onRet && window.api.onRet((id, on) => { const el = id === 'cVm' ? $('monOn') : $('rt_' + id + '_on'); if (!el || el.disabled) return; el.checked = !!on; el.onchange({ target: el }); });
+
+// Headset level = loopback of the default output (what is really played). Phone gets a slow copy only while its Mix tab is open.
+let loopAn = null, sysLv = 0, lvSub = false;
+window.startLoop = async () => {
+  if (loopAn) return;
+  try {
+    const st = await navigator.mediaDevices.getDisplayMedia({ audio: true, video: true }); st.getVideoTracks().forEach(t => { t.stop(); st.removeTrack(t); });
+    const c = new AudioContext(); const an = c.createAnalyser(); an.fftSize = 512; c.createMediaStreamSource(st).connect(an); loopAn = an;
+  } catch (x) { say('Headset level unavailable: ' + x.message); }
+};
+setInterval(() => { sysLv = loopAn ? Math.min(1, Math.sqrt(eng.level(loopAn))) : 0; }, 100);
+window.api.onLevelsSub && window.api.onLevelsSub(on => { lvSub = on; });
+setInterval(() => { if (lvSub) window.api.bridgeLevels({ hp: sysLv }); }, 1000);
 
 // Apps playing: 3 buttons per app. Me = default output, Call = virtual mic, Both = virtual mic + Call monitor. Refreshes only on demand (no timer: each scan launches a process).
 const CALLAPP = /teams|discord|zoom|skype|slack|webex|brave|chrome|msedge|firefox/i, routed = new Set();

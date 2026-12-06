@@ -37,6 +37,7 @@ function startBridge({ getCfg, saveCfg, validId, onCommand, ports = [8790, 8791,
       if (m.t === 'ping') return send(ws, { t: 'pong', ts: Date.now() });
       if (m.t === 'micmute') { onCommand({ t: 'micmute', muted: !!m.muted }); return send(ws, { t: 'ack', id: 'micmute', ok: true }); }
       if (m.t === 'ret') { if (!['cRc', 'cSp', 'cVm', 'cHp', 'cCa'].includes(m.id) || typeof m.on !== 'boolean') return send(ws, { t: 'error', code: 'bad-request' }); onCommand({ t: 'ret', id: m.id, on: m.on }); return send(ws, { t: 'ack', id: 'ret', ok: true }); }
+      if (m.t === 'levels') { onCommand({ t: 'levels', on: m.on === true }); return send(ws, { t: 'ack', id: 'levels', ok: true }); }
       if (m.t === 'apps') { onCommand({ t: 'apps' }); return send(ws, { t: 'ack', id: 'apps', ok: true }); }
       if (m.t === 'app') { if (typeof m.exe !== 'string' || !/^[\w .()\-]{1,80}\.exe$/i.test(m.exe) || !['me', 'call', 'both'].includes(m.to)) return send(ws, { t: 'error', code: 'bad-request' }); onCommand({ t: 'app', exe: m.exe, to: m.to }); return send(ws, { t: 'ack', id: 'app', ok: true }); }
       if (m.t === 'mute') { onCommand({ t: 'mute', muted: !!m.muted }); return send(ws, { t: 'ack', id: 'mute', ok: true }); }
@@ -55,6 +56,7 @@ function startBridge({ getCfg, saveCfg, validId, onCommand, ports = [8790, 8791,
   (async () => { for (const p of ports) { const ok = await new Promise(r => { const f = () => r(false); server.once('error', f); server.listen(p, '127.0.0.1', () => { server.off('error', f); r(true); }); }); if (ok) { port = p; return; } } })();
   return {
     push(s) { state = s; if (throttle) return; throttle = setTimeout(() => { throttle = null; const m = snapshot(); clients.forEach(ws => send(ws, m)); }, 100); },
+    pushLevels(o) { const m = { t: 'levels', hp: Math.max(0, Math.min(1, +o.hp || 0)), ts: Date.now() }; clients.forEach(ws => send(ws, m)); },
     info() { const c = cfg(); return { port, token: c.bridge.token, origins: c.bridge.origins || [], defaults: DEFAULT_ORIGINS, clients: clients.size }; },
     rotate() { const c = cfg(); c.bridge.token = newToken(); saveCfg(c); clients.forEach(ws => ws.close(4401)); return c.bridge.token; },
     allowOrigin(o) { if (!/^https?:\/\/[\w.\-]+(:\d+)?$/.test(o)) throw new Error('Invalid origin (example: http://100.1.2.3)'); const c = cfg(); (c.bridge.origins ||= []).includes(o) || c.bridge.origins.push(o); saveCfg(c); },
