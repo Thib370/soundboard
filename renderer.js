@@ -308,11 +308,12 @@ const setOutCu = on => { cfg.settings.outCu = on; save(); eng.setLoopToMic(windo
 const ARW = {
   sbOut: { from: 'gSb', to: 'gOut', fs: 'r', ts: 'l', get: () => soundsHeard(), tog: () => setMon(!soundsHeard(), voiceHeard()), label: 'Soundboard → my output (hear the samples)' },
   sbCu: { from: 'gSb', to: 'gCu', fs: 'r', ts: 'l', get: () => $('send').checked, tog: () => setChk($('send'), !$('send').checked), label: 'Soundboard → custom output' },
-  micOut: { from: 'gMic', to: 'gOut', fs: 'l', ts: 'r', get: () => voiceHeard(), tog: () => setMon(soundsHeard(), !voiceHeard()), label: 'My voice → my output (hear myself)' },
-  micCu: { from: 'gMic', to: 'gCu', fs: 'b', ts: 't', get: () => $('mix').checked, tog: () => setChk($('mix'), !$('mix').checked), label: 'My voice → custom output (call)' },
+  micOut: { from: 'gMic', to: 'gOut', fs: 'r', ts: 'l', get: () => voiceHeard(), tog: () => setMon(soundsHeard(), !voiceHeard()), label: 'My voice → my output (hear myself)' },
+  micCu: { from: 'gMic', to: 'gCu', fs: 'r', ts: 'l', get: () => $('mix').checked, tog: () => setChk($('mix'), !$('mix').checked), label: 'My voice → custom output (call)' },
   outCu: { from: 'gOut', to: 'gCu', fs: 'r', ts: 'l', get: () => !!cfg.settings.outCu, tog: () => setOutCu(!cfg.settings.outCu), label: 'My output → custom output (copy of everything I hear)' },
 };
-const PCOUT = { from: 'gPc', to: 'gOut', fs: 'r', ts: 'l', get: () => true, label: 'PC audio → my output (always)' };
+const PCOUT = { from: 'gPc', to: 'gOut', fs: 'r', ts: 'l', get: () => true, fixed: true, label: 'PC audio → my output (always)' };
+const MICREAL = { from: 'gMic', to: 'gReal', fs: 'r', ts: 'l', get: () => true, fixed: true, label: 'My microphone → real microphone output (direct, always)' };
 function gArrows() { const o = {}; for (const k in ARW) o[k] = !!ARW[k].get(); return o; }
 function gNodes() {
   const s = cfg ? cfg.settings : {}, od = outDev() || {};
@@ -329,7 +330,7 @@ function gWarns() {
 let gSig = '';
 function drawG() {
   const svg = $('gw'), box = $('mixg').getBoundingClientRect(); if (!box.width || $('pAudio').hidden || getComputedStyle(svg).display === 'none') return;
-  const warns = gWarns(), all = { pcOut: PCOUT, ...ARW }, rc = id => { const r = $(id).getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)].join(','); };
+  const warns = gWarns(), all = { pcOut: PCOUT, micReal: MICREAL, ...ARW }, rc = id => { const r = $(id).getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)].join(','); };
   const sig = Math.round(box.width) + 'x' + Math.round(box.height) + Object.entries(all).map(([k, a]) => k + a.get() + rc(a.from) + rc(a.to)).join('|') + warns.map(x => x.join(':')).join('|');
   if (sig === gSig) return; gSig = sig; svg.replaceChildren();
   const pt = (id, side) => { const r = $(id).getBoundingClientRect(), x = r.left - box.left, y = r.top - box.top; return { l: [x, y + r.height / 2, -1, 0], r: [x + r.width, y + r.height / 2, 1, 0], t: [x + r.width / 2, y, 0, -1], b: [x + r.width / 2, y + r.height, 0, 1] }[side]; };
@@ -340,8 +341,8 @@ function drawG() {
     const p = document.createElementNS(NS, 'path'); p.setAttribute('d', `M${A[0]},${A[1]} C${c1[0]},${c1[1]} ${c2[0]},${c2[1]} ${B[0]},${B[1]}`); p.setAttribute('class', bad ? 'w-bad' : on ? 'w-on' : 'w-off'); svg.append(p);
     const c = document.createElementNS(NS, 'circle'); c.setAttribute('cx', px); c.setAttribute('cy', py); c.setAttribute('r', 10); c.setAttribute('stroke', bad ? '#f59e0b' : on ? '#16a34a' : '#555'); svg.append(c);
     const t = document.createElementNS(NS, 'text'); t.setAttribute('x', px); t.setAttribute('y', py); t.textContent = bad ? '!' : on ? '●' : '○'; svg.append(t);
-    const ti = document.createElementNS(NS, 'title'); ti.textContent = a.label + (k === 'pcOut' ? '' : on ? ': on (click to cut)' : ': off (click to connect)'); c.append(ti);
-    if (k !== 'pcOut') c.onclick = () => { a.tog(); gSig = ''; };
+    const ti = document.createElementNS(NS, 'title'); ti.textContent = a.label + (a.fixed ? '' : on ? ': on (click to cut)' : ': off (click to connect)'); c.append(ti);
+    if (!a.fixed) c.onclick = () => { a.tog(); gSig = ''; };
   }
   $('gWarn').replaceChildren(...warns.map(x => { const e = document.createElement('div'); e.className = 'warnline'; e.textContent = '⚠ ' + x[1]; return e; }));
 }
@@ -369,7 +370,7 @@ setInterval(() => {
   setv('gSbVol', $('vol').value); $('gSbVolT').textContent = Math.round($('vol').value * 100) + '%'; $('gSbMute').textContent = s.sbMute ? '🔇' : '🔊'; $('gSbMute').classList.toggle('on', !!s.sbMute);
   $('gSbN').textContent = $('playing').textContent; $('gSbM').style.width = (s.sbMute ? 0 : Math.max(eng.level(eng.anMon), eng.level(eng.anSb)) * 100) + '%';
   setv('gMicVol', s.micVol ?? 1); $('gMicVolT').textContent = Math.round((s.micVol ?? 1) * 100) + '%'; $('gMicMute').textContent = micMuted ? '🔇' : '🎤'; $('gMicMute').classList.toggle('on', !!micMuted);
-  $('gMicN').textContent = optName($('micIn')); $('gMicM').style.width = $('mIn').style.width;
+  $('gMicN').textContent = optName($('micIn')); $('gMicM').style.width = $('mIn').style.width; $('gRealN').textContent = optName($('micIn')); $('gRealM').style.width = $('mIn').style.width;
   setv('gCuVol', s.vmVol ?? 1); $('gCuVolT').textContent = Math.round((s.vmVol ?? 1) * 100) + '%'; $('gCuMute').textContent = s.vmOn === false ? '🔇' : '🔊'; $('gCuMute').classList.toggle('on', s.vmOn === false);
   $('gCuM').style.width = (s.vmOn === false ? 0 : parseFloat($('mMic').style.width) || 0) + '%';
   if ($('gCuSel').options.length !== $('micOut').options.length) { $('gCuSel').replaceChildren(...[...$('micOut').options].map(o => new Option(o.textContent, o.value))); }
