@@ -5,7 +5,7 @@ export class Engine {
     this.micBus = this.micCtx.createGain(); this.mixGate = this.micCtx.createGain(); this.mixGate.connect(this.micBus); this.micGain.connect(this.micBus); this.limiter = this.micCtx.createDynamicsCompressor(); this.limiter.threshold.value = -2; this.limiter.knee.value = 0; this.limiter.ratio.value = 20; this.limiter.attack.value = 0.002; this.limiter.release.value = 0.1; this.micBus.connect(this.limiter); this.micOutG = this.micCtx.createGain(); this.limiter.connect(this.micOutG); this.micOutG.connect(this.micCtx.destination); this.tapG = this.micCtx.createGain(); this.tapG.gain.value = 0; this.tapDest = this.micCtx.createMediaStreamDestination(); this.micOutG.connect(this.tapG); this.tapG.connect(this.tapDest); this.anTap = this.micCtx.createAnalyser(); this.anTap.fftSize = 512; this.tapG.connect(this.anTap); this.callMon = false; this.gains = new Map(); this.monOutG = this.monCtx.createGain(); this.monGain.connect(this.monOutG); this.monOutG.connect(this.monCtx.destination);
     const an = c => { const a = c.createAnalyser(); a.fftSize = 512; return a; };
     this.anMic = an(this.micCtx); this.anMon = an(this.monCtx); this.anIn = an(this.micCtx);
-    this.micBus.connect(this.anMic); this.monGain.connect(this.anMon);
+    this.micBus.connect(this.anMic); this.monGain.connect(this.anMon); this.anSb = an(this.micCtx); this.micGain.connect(this.anSb);
     this.sendToMic = false; this.monitor = true; this.buffers = new Map(); this.active = new Set(); this.byKey = new Map(); this.onChange = () => {}; this.micStream = null; this.micSrc = null;
   }
   async devices() {

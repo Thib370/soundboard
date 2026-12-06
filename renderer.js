@@ -382,7 +382,7 @@ setInterval(() => {
   if (!cfg || !cfg.settings || $('pAudio').hidden) return; const s = cfg.settings, od = outDev(), act = document.activeElement;
   const setv = (id, v) => { if (act !== $(id) && String($(id).value) !== String(v)) $(id).value = v; };
   setv('gSbVol', $('vol').value); $('gSbVolT').textContent = Math.round($('vol').value * 100) + '%'; $('gSbMute').textContent = s.sbMute ? '🔇' : '🔊'; $('gSbMute').classList.toggle('on', !!s.sbMute);
-  $('gSbN').textContent = $('playing').textContent; $('gSbM').style.width = (s.sbMute ? 0 : Math.max(eng.level(eng.anMon), eng.level(eng.anMic)) * 100) + '%';
+  $('gSbN').textContent = $('playing').textContent; $('gSbM').style.width = (s.sbMute ? 0 : Math.max(eng.level(eng.anMon), eng.level(eng.anSb)) * 100) + '%';
   setv('gMicVol', s.micVol ?? 1); $('gMicVolT').textContent = Math.round((s.micVol ?? 1) * 100) + '%'; $('gMicMute').textContent = micMuted ? '🔇' : '🎤'; $('gMicMute').classList.toggle('on', !!micMuted);
   $('gMicN').textContent = optName($('micIn')); $('gMicM').style.width = $('mIn').style.width;
   setv('gCuVol', s.vmVol ?? 1); $('gCuVolT').textContent = Math.round((s.vmVol ?? 1) * 100) + '%'; $('gCuMute').textContent = s.vmOn === false ? '🔇' : '🔊'; $('gCuMute').classList.toggle('on', s.vmOn === false);
