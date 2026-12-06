@@ -297,8 +297,11 @@ const NS = 'http://www.w3.org/2000/svg', WIRES = [
   { from: 'cSp', to: 'cHp', chk: 'spHp', t: .7, label: 'samples→hp' },
   { from: 'cVm', to: 'cMon', chk: 'monOn', t: .5, loop: true, label: 'virtual mic→monitor' },
   { from: 'cCa', to: 'cHp', chk: null, t: .5, label: 'call audio' }];
+let wSig = '';
 function drawWires() {
   const svg = $('wires'), box = $('aio').getBoundingClientRect(); if (!box.width || $('pAudio').hidden) return;
+  const sig = Math.round(box.width) + 'x' + Math.round(box.height) + WIRES.map(w => { const a = $(w.from).getBoundingClientRect(), b = $(w.to).getBoundingClientRect(); return [w.chk ? $(w.chk).checked : 0, w.bad && w.bad() ? 1 : 0, Math.round(a.top), Math.round(a.height), Math.round(b.top), Math.round(b.height), Math.round(a.right), Math.round(b.left)].join(','); }).join('|');
+  if (sig === wSig) return; wSig = sig;
   svg.replaceChildren();
   for (const w of WIRES) {
     const a = $(w.from).getBoundingClientRect(), b = $(w.to).getBoundingClientRect();
@@ -409,7 +412,8 @@ async function apRefresh() {
   }
   window.apList = act.map(a => ({ exe: a.exe, name: a.name, active: a.active, to: apTo(a) })); apBusy = false;
 }
-new MutationObserver(() => { if (!$('pAudio').hidden) apRefresh(); }).observe($('pAudio'), { attributes: true, attributeFilter: ['hidden'] });
+document.querySelectorAll('.ntab').forEach(b => b.addEventListener('click', () => { if (b.dataset.p === 'pAudio') setTimeout(apRefresh, 50); }));
+setTimeout(apRefresh, 1500);
 window.api.onApp && window.api.onApp((exe, to) => apSet(exe, to)); window.api.onAppsRefresh && window.api.onAppsRefresh(() => apRefresh());
 
 // ---- Assistant tab (local agent through opencode serve; voice goes through the router while this tab is open) ----
