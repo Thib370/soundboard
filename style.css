@@ -75,3 +75,6 @@ body:not(.edit) .snd .gain,body:not(.edit) .snd .del,body:not(.edit) .snd .move{
 
 #pTrain table{border-collapse:collapse;width:100%;font-size:.82rem;text-align:left;margin-top:.4rem}#pTrain td,#pTrain th{border-bottom:1px solid #333;padding:.2rem .4rem}
 #trRec.rec{background:#dc2626}.gl{display:inline-block;background:#26262c;border-radius:6px;padding:.1rem .4rem;margin:.1rem}.gl a{cursor:pointer;color:#f87171;margin-left:.3rem}
+.acard{min-width:0}.acard .at.ret{gap:.4rem .6rem}.acard .at.ret select,.acard .at select{flex:1 1 0;min-width:0;max-width:100%;width:100%;box-sizing:border-box;text-overflow:ellipsis}
+.acard .at.ret select{flex:1 1 60%}.acard .at.ret .vl{flex:1 1 100%}.acard .at.ret .vl input{flex:1}
+.acard .at label:has(#rt_cCa_in){flex:1 1 100%;display:flex;gap:.5rem;align-items:center}
