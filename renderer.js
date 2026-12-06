@@ -154,7 +154,7 @@ $('editTog').onclick = () => { document.body.classList.toggle('edit'); $('editTo
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName)) eng.stopAll(); });
 // ---- PROne bridge: push live state to the local server, show pairing info ----
 let alertsList = [], teamsState = { state: 'disconnected', detail: '' }, pushT = null;
-const mixInfo = () => { const st = cfg ? cfg.settings : {}; return { muted: micMuted, mixOn: !!$('mix').checked, blocked: mixBlock || '', samplesToCall: !!eng.sendToMic, samplesToHp: soundsHeard(), micToHp: voiceHeard(), vmOn: st.vmOn !== false, hpOn: st.hpOn !== false, micName: optName($('micIn')), outName: optName($('micOut')), ret: retState() }; };
+const mixInfo = () => { const st = cfg ? cfg.settings : {}; return { muted: micMuted, mixOn: !!$('mix').checked, blocked: mixBlock || '', samplesToCall: !!eng.sendToMic, samplesToHp: soundsHeard(), micToHp: voiceHeard(), vmOn: st.vmOn !== false, hpOn: st.hpOn !== false, micName: optName($('micIn')), outName: optName($('micOut')), ret: retState(), apps: (window.apList || []).slice(0, 12) }; };
 let mixSig = ''; setInterval(() => { try { const g = JSON.stringify(mixInfo()); if (g !== mixSig) { mixSig = g; pushState(); } } catch {} }, 400);
 const pushState = () => { if (pushT) return; pushT = setTimeout(() => { pushT = null; window.api.bridgePush({ teams: teamsState, call: callState, alerts: alertsList.slice(0, 20), brief: briefState && { at: briefState.at, busy: !!briefState.busy, summarizing: !!briefState.summarizing, summary: briefState.summary || '', note: briefState.note || '', unread: (briefState.unread || []).slice(0, 10).map(u => ({ title: u.title, message: String(u.message).slice(0, 200), time: u.time })), meetings: briefState.meetings || null }, playing: [...eng.byKey.keys()], mix: mixInfo(), samples: cfg.sounds.map(s => ({ id: s.id, name: s.name, folder: s.folder || '', gain: s.gain ?? DEF_GAIN })) }); }, 100); };
 async function bridgeUi() { const i = await window.api.bridgeInfo(); $('brCode').textContent = i.token; $('brInfo').textContent = i.port ? 'port ' + i.port + ' · ' + i.clients + ' connected' : 'server not running (ports busy)'; $('brCopy').onclick = () => { navigator.clipboard.writeText('http://192.168.1.11/#/soundboard?sb=' + i.token); say('Link copied'); }; }
@@ -382,33 +382,35 @@ const retState = () => { const s = cfg ? cfg.settings : {}, o = { cVm: !!s.monOn
 // Phone / bridge toggles a return: same code path as clicking the switch on the PC.
 window.api.onRet && window.api.onRet((id, on) => { const el = id === 'cVm' ? $('monOn') : $('rt_' + id + '_on'); if (!el || el.disabled) return; el.checked = !!on; el.onchange({ target: el }); });
 
-// Apps playing: route an app's sound to the virtual mic (call hears it), headphones or any output. Warn-only.
-const CALLAPP = /teams|discord|zoom|skype|slack|webex|brave|chrome|msedge|firefox/i, routed = new Map();
-let apData = { apps: [], devices: [] }, apBusy = false, apSig = '';
-const apRoute = async (exe, dev) => { try { await window.api.apps('route', { exe, dev }); routed.set(exe, dev); } catch (x) { say('App route: ' + x.message); } apRefresh(true); };
-$('apRst').onclick = async () => { const d = apData.devices.find(x => x.def); if (!d) return; for (const exe of [...routed.keys()]) await apRoute(exe, d.id); routed.clear(); };
-async function apRefresh(force) {
-  if (apBusy || $('pAudio').hidden) return; apBusy = true;
+// Apps playing: 3 buttons per app. Me = default output, Call = virtual mic, Both = virtual mic + Call monitor. Refreshes only on demand (no timer: each scan launches a process).
+const CALLAPP = /teams|discord|zoom|skype|slack|webex|brave|chrome|msedge|firefox/i, routed = new Set();
+let apData = { apps: [], devices: [] }, apBusy = false;
+const vmDev = () => { const n = optName($('micOut')).replace(/ \(.*$/, '').toLowerCase(); return apData.devices.find(d => d.name.toLowerCase().includes(n)); };
+const apTo = a => { const v = vmDev(), cur = apData.devices.find(d => d.name.includes('(' + a.dev + ')')); return v && cur && cur.id === v.id ? ($('monOn').checked ? 'both' : 'call') : 'me'; };
+async function apSet(exe, to) {
+  if (!apData.devices.length) await apRefresh(); const d = to === 'me' ? apData.devices.find(x => x.def) : vmDev();
+  if (!d) return say('App route: ' + (to === 'me' ? 'no default output' : 'virtual mic output not found'));
+  try { await window.api.apps('route', { exe, dev: d.id }); to === 'me' ? routed.delete(exe) : routed.add(exe); } catch (x) { say('App route: ' + x.message); }
+  const mon = to === 'both'; if ($('monOn').checked !== mon) { $('monOn').checked = mon; $('monOn').onchange({ target: $('monOn') }); }
+  await apRefresh();
+}
+$('apRst').onclick = async () => { for (const e of [...routed]) await apSet(e, 'me'); };
+$('apRef').onclick = () => apRefresh();
+async function apRefresh() {
+  if (apBusy) return; apBusy = true;
   try { apData = await window.api.apps('list'); } catch (x) { $('apInfo').textContent = 'unavailable: ' + x.message; apBusy = false; return; }
-  const vm = optName($('micOut')), act = apData.apps.filter(a => a.active), list = (apData.apps.length > 8 ? act : apData.apps).slice(0, 12);
-  const sig = JSON.stringify(list.map(a => [a.exe, a.active, a.dev, routed.get(a.exe)])) + $('rt_cHp_on').checked; if (sig === apSig && !force) { apBusy = false; return; } apSig = sig;
-  $('apInfo').textContent = act.length ? act.length + ' playing now' : 'nothing playing'; const box = $('apList'); box.replaceChildren();
-  for (const a of list) {
-    const row = document.createElement('div'); row.className = 'at'; row.style.opacity = a.active ? 1 : .55;
-    const sel = document.createElement('select'); sel.style.cssText = 'flex:1 1 55%;min-width:0'; for (const d of apData.devices) sel.add(new Option(d.name, d.id));
-    const cur = apData.devices.find(d => d.name.includes('(' + a.dev + ')')); if (cur) sel.value = cur.id;
-    sel.onchange = () => apRoute(a.exe, sel.value);
-    const curName = cur ? cur.name : a.dev, w = [], toVm = isCable(curName) && curName.includes(vm.replace(/ \(.*$/, ''));
-    if (toVm && CALLAPP.test(a.exe)) w.push('call app on the virtual mic: the call may hear itself / loop');
-    if (toVm && $('monOn').checked) w.push('Call monitor is on: possible loop');
-    if (isCable(curName) && !toVm) w.push('cable output: check where it goes');
-    row.innerHTML = '<b style="flex:1 1 100%">' + (a.active ? '● ' : '○ ') + esc(a.name) + ' <small>' + esc(a.exe) + '</small></b>'; row.append(sel);
-    if (w.length) { const e = document.createElement('div'); e.className = 'warnline'; e.style.flex = '1 1 100%'; e.textContent = w.join(' · '); row.append(e); }
+  const act = apData.apps.filter(a => a.active || routed.has(a.exe)), box = $('apList'); box.replaceChildren();
+  $('apInfo').textContent = act.length ? '' : 'nothing playing (press ↻ after starting a sound)';
+  for (const a of act) {
+    const to = apTo(a), row = document.createElement('div'); row.className = 'at'; row.innerHTML = '<b style="flex:1 1 100%">' + (a.active ? '● ' : '○ ') + esc(a.name) + '</b>';
+    for (const [k, l] of [['me', '🎧 Me'], ['call', '📞 Call'], ['both', '📞+🎧 Both']]) { const b = document.createElement('button'); b.textContent = l; if (k === to) b.style.cssText = 'border-color:#16a34a;background:#14301b'; b.onclick = () => apSet(a.exe, k); row.append(b); }
+    if (to !== 'me' && CALLAPP.test(a.exe)) { const e = document.createElement('div'); e.className = 'warnline'; e.style.flex = '1 1 100%'; e.textContent = 'Call app sent to the call: it may hear itself (loop)'; row.append(e); }
     box.append(row);
   }
-  apBusy = false;
+  window.apList = act.map(a => ({ exe: a.exe, name: a.name, active: a.active, to: apTo(a) })); apBusy = false;
 }
-setInterval(() => apRefresh(false).catch(() => { apBusy = false; }), 2000);
+new MutationObserver(() => { if (!$('pAudio').hidden) apRefresh(); }).observe($('pAudio'), { attributes: true, attributeFilter: ['hidden'] });
+window.api.onApp && window.api.onApp((exe, to) => apSet(exe, to)); window.api.onAppsRefresh && window.api.onAppsRefresh(() => apRefresh());
 
 // ---- Assistant tab (local agent through opencode serve; voice goes through the router while this tab is open) ----
 const AS = (m, a) => window.api.as(m, a);

@@ -37,6 +37,8 @@ function startBridge({ getCfg, saveCfg, validId, onCommand, ports = [8790, 8791,
       if (m.t === 'ping') return send(ws, { t: 'pong', ts: Date.now() });
       if (m.t === 'micmute') { onCommand({ t: 'micmute', muted: !!m.muted }); return send(ws, { t: 'ack', id: 'micmute', ok: true }); }
       if (m.t === 'ret') { if (!['cRc', 'cSp', 'cVm', 'cHp', 'cCa'].includes(m.id) || typeof m.on !== 'boolean') return send(ws, { t: 'error', code: 'bad-request' }); onCommand({ t: 'ret', id: m.id, on: m.on }); return send(ws, { t: 'ack', id: 'ret', ok: true }); }
+      if (m.t === 'apps') { onCommand({ t: 'apps' }); return send(ws, { t: 'ack', id: 'apps', ok: true }); }
+      if (m.t === 'app') { if (typeof m.exe !== 'string' || !/^[\w .()\-]{1,80}\.exe$/i.test(m.exe) || !['me', 'call', 'both'].includes(m.to)) return send(ws, { t: 'error', code: 'bad-request' }); onCommand({ t: 'app', exe: m.exe, to: m.to }); return send(ws, { t: 'ack', id: 'app', ok: true }); }
       if (m.t === 'mute') { onCommand({ t: 'mute', muted: !!m.muted }); return send(ws, { t: 'ack', id: 'mute', ok: true }); }
       if (m.t === 'leave') { onCommand({ t: 'leave' }); return send(ws, { t: 'ack', id: 'leave', ok: true }); }
       if (m.t === 'voice') { if (typeof m.text !== 'string' || !m.text || m.text.length > 500) return send(ws, { t: 'error', code: 'bad-request' }); onCommand({ t: 'voice', text: m.text }); return send(ws, { t: 'ack', id: 'voice', ok: true }); }
