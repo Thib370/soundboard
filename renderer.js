@@ -307,13 +307,13 @@ const outDev = () => apData.devices.find(d => d.def);
 const setOutCu = on => { cfg.settings.outCu = on; save(); eng.setLoopToMic(window.loopStream, on); if (on && !window.loopStream) say('My output copy needs the PC audio capture (see the PC audio card).'); };
 const ARW = {
   sbOut: { from: 'gSb', to: 'gOut', fs: 'r', ts: 'l', get: () => soundsHeard(), tog: () => setMon(!soundsHeard(), voiceHeard()), label: 'Soundboard → my output (hear the samples)' },
-  sbCu: { from: 'gSb', to: 'gCu', fs: 'r', ts: 'l', get: () => $('send').checked, tog: () => setChk($('send'), !$('send').checked), label: 'Soundboard → custom output' },
+  sbCu: { t: .88, from: 'gSb', to: 'gCu', fs: 'r', ts: 'l', get: () => $('send').checked, tog: () => setChk($('send'), !$('send').checked), label: 'Soundboard → custom output' },
   micOut: { from: 'gMic', to: 'gOut', fs: 'r', ts: 'l', get: () => voiceHeard(), tog: () => setMon(soundsHeard(), !voiceHeard()), label: 'My voice → my output (hear myself)' },
-  micCu: { from: 'gMic', to: 'gCu', fs: 'r', ts: 'l', get: () => $('mix').checked, tog: () => setChk($('mix'), !$('mix').checked), label: 'My voice → custom output (call)' },
+  micCu: { t: .88, from: 'gMic', to: 'gCu', fs: 'r', ts: 'l', get: () => $('mix').checked, tog: () => setChk($('mix'), !$('mix').checked), label: 'My voice → custom output (call)' },
   outCu: { from: 'gOut', to: 'gCu', fs: 'r', ts: 'l', get: () => !!cfg.settings.outCu, tog: () => setOutCu(!cfg.settings.outCu), label: 'My output → custom output (copy of everything I hear)' },
 };
 const PCOUT = { from: 'gPc', to: 'gOut', fs: 'r', ts: 'l', get: () => true, fixed: true, label: 'PC audio → my output (always)' };
-const MICREAL = { from: 'gMic', to: 'gReal', fs: 'r', ts: 'l', get: () => true, fixed: true, label: 'My microphone → real microphone output (direct, always)' };
+const MICREAL = { t: .5, from: 'gMic', to: 'gReal', fs: 'r', ts: 'l', get: () => true, fixed: true, label: 'My microphone → real microphone output (direct, always)' };
 function gArrows() { const o = {}; for (const k in ARW) o[k] = !!ARW[k].get(); return o; }
 function gNodes() {
   const s = cfg ? cfg.settings : {}, od = outDev() || {};
@@ -328,7 +328,14 @@ function gWarns() {
   return w;
 }
 let gSig = '';
+let chipSig = '';
+function drawChips() {
+  const sig = Object.entries(ARW).map(([k, a]) => k + a.get()).join('|') + gWarns().map(x => x[0]).join(','); if (sig === chipSig) return; chipSig = sig;
+  const bad = new Set(gWarns().map(x => x[0]));
+  $('gChips').replaceChildren(...Object.entries(ARW).map(([k, a]) => { const b = document.createElement('button'), on = a.get(); b.textContent = (on ? '● ' : '○ ') + a.label.split(' (')[0]; b.title = a.label; b.className = 'chip' + (on ? ' on' : '') + (on && bad.has(k) ? ' bad' : ''); b.onclick = () => { a.tog(); chipSig = ''; gSig = ''; }; return b; }));
+}
 function drawG() {
+  drawChips();
   const svg = $('gw'), box = $('mixg').getBoundingClientRect(); if (!box.width || $('pAudio').hidden || getComputedStyle(svg).display === 'none') return;
   const warns = gWarns(), all = { pcOut: PCOUT, micReal: MICREAL, ...ARW }, rc = id => { const r = $(id).getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)].join(','); };
   const sig = Math.round(box.width) + 'x' + Math.round(box.height) + Object.entries(all).map(([k, a]) => k + a.get() + rc(a.from) + rc(a.to)).join('|') + warns.map(x => x.join(':')).join('|');
@@ -336,7 +343,7 @@ function drawG() {
   const pt = (id, side) => { const r = $(id).getBoundingClientRect(), x = r.left - box.left, y = r.top - box.top; return { l: [x, y + r.height / 2, -1, 0], r: [x + r.width, y + r.height / 2, 1, 0], t: [x + r.width / 2, y, 0, -1], b: [x + r.width / 2, y + r.height, 0, 1] }[side]; };
   for (const [k, a] of Object.entries(all)) {
     const A = pt(a.from, a.fs), B = pt(a.to, a.ts), d = 70, on = a.get(), bad = on && warns.some(x => x[0] === k);
-    const c1 = [A[0] + A[2] * d, A[1] + A[3] * d], c2 = [B[0] + B[2] * d, B[1] + B[3] * d], m = .5, u = 1 - m;
+    const c1 = [A[0] + A[2] * d, A[1] + A[3] * d], c2 = [B[0] + B[2] * d, B[1] + B[3] * d], m = a.t ?? .5, u = 1 - m;
     const px = u*u*u*A[0] + 3*u*u*m*c1[0] + 3*u*m*m*c2[0] + m*m*m*B[0], py = u*u*u*A[1] + 3*u*u*m*c1[1] + 3*u*m*m*c2[1] + m*m*m*B[1];
     const p = document.createElementNS(NS, 'path'); p.setAttribute('d', `M${A[0]},${A[1]} C${c1[0]},${c1[1]} ${c2[0]},${c2[1]} ${B[0]},${B[1]}`); p.setAttribute('class', bad ? 'w-bad' : on ? 'w-on' : 'w-off'); svg.append(p);
     const c = document.createElementNS(NS, 'circle'); c.setAttribute('cx', px); c.setAttribute('cy', py); c.setAttribute('r', 10); c.setAttribute('stroke', bad ? '#f59e0b' : on ? '#16a34a' : '#555'); svg.append(c);
