@@ -90,3 +90,4 @@ body:not(.edit) .snd .gain,body:not(.edit) .snd .del,body:not(.edit) .snd .move{
 #gWarn .warnline{margin:.2rem 0}#adv{margin-top:.8rem;text-align:left}#adv summary{cursor:pointer;color:#888;font-size:.85rem}
 #apList .at{border-top:1px solid #333;padding:.3rem 0}#apList .at button.sel{border-color:#16a34a;background:#14301b}#apList input[type=range]{flex:1 1 40%;min-width:0}
 @media(max-width:900px){#mixg{grid-template-columns:1fr;gap:1.2rem}#gw{display:none}}
+#sbPad{text-align:left;margin-top:1rem;border-top:1px solid #333;padding-top:.6rem}#sbPad h3{margin:0 0 .4rem;font-size:.75rem;color:#888;text-transform:uppercase}
