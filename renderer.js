@@ -154,7 +154,7 @@ $('editTog').onclick = () => { document.body.classList.toggle('edit'); $('editTo
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName)) eng.stopAll(); });
 // ---- PROne bridge: push live state to the local server, show pairing info ----
 let alertsList = [], teamsState = { state: 'disconnected', detail: '' }, pushT = null;
-const mixInfo = () => { const st = cfg ? cfg.settings : {}; return { muted: micMuted, mixOn: !!$('mix').checked, blocked: mixBlock || '', samplesToCall: !!eng.sendToMic, samplesToHp: soundsHeard(), micToHp: voiceHeard(), vmOn: st.vmOn !== false, hpOn: st.hpOn !== false, micName: optName($('micIn')), outName: optName($('micOut')) }; };
+const mixInfo = () => { const st = cfg ? cfg.settings : {}; return { muted: micMuted, mixOn: !!$('mix').checked, blocked: mixBlock || '', samplesToCall: !!eng.sendToMic, samplesToHp: soundsHeard(), micToHp: voiceHeard(), vmOn: st.vmOn !== false, hpOn: st.hpOn !== false, micName: optName($('micIn')), outName: optName($('micOut')), ret: retState() }; };
 let mixSig = ''; setInterval(() => { try { const g = JSON.stringify(mixInfo()); if (g !== mixSig) { mixSig = g; pushState(); } } catch {} }, 400);
 const pushState = () => { if (pushT) return; pushT = setTimeout(() => { pushT = null; window.api.bridgePush({ teams: teamsState, call: callState, alerts: alertsList.slice(0, 20), brief: briefState && { at: briefState.at, busy: !!briefState.busy, summarizing: !!briefState.summarizing, summary: briefState.summary || '', note: briefState.note || '', unread: (briefState.unread || []).slice(0, 10).map(u => ({ title: u.title, message: String(u.message).slice(0, 200), time: u.time })), meetings: briefState.meetings || null }, playing: [...eng.byKey.keys()], mix: mixInfo(), samples: cfg.sounds.map(s => ({ id: s.id, name: s.name, folder: s.folder || '', gain: s.gain ?? DEF_GAIN })) }); }, 100); };
 async function bridgeUi() { const i = await window.api.bridgeInfo(); $('brCode').textContent = i.token; $('brInfo').textContent = i.port ? 'port ' + i.port + ' · ' + i.clients + ' connected' : 'server not running (ports busy)'; $('brCopy').onclick = () => { navigator.clipboard.writeText('http://192.168.1.11/#/soundboard?sb=' + i.token); say('Link copied'); }; }
@@ -329,6 +329,58 @@ $('monVol').onchange = () => save();
 $('monSel').onchange = e => { cfg.settings.monDev = e.target.value; save(); applyMon(); };
 const iv2 = setInterval(async () => { if (!cfg || !cfg.settings) return; clearInterval(iv2); const { outputs } = await eng.devices(); fill($('monSel'), outputs, cfg.settings.monDev); $('monSel').options[0].textContent = 'Same as headphones'; $('monOn').checked = !!cfg.settings.monOn; $('monVol').value = cfg.settings.monVol ?? 1; $('monVolT').textContent = Math.round($('monVol').value * 100) + '%'; $('cMon').classList.toggle('off', !cfg.settings.monOn); applyMon(); }, 150);
 setInterval(() => { if (!cfg) return; const s = cfg.settings, dev = s.monDev ? ($('monSel').selectedOptions[0]?.textContent || '') : optName($('monOut')); $('monName2').textContent = s.monOn ? 'plays on: ' + dev : 'off'; $('monWarn').textContent = s.monOn && isCable(dev) ? 'Device is a cable: feedback risk' : ''; $('monM').style.width = (s.monOn ? eng.level(eng.anTap) * 100 : 0) + '%'; }, 150);
+
+// Return ("hear") on every card: tap the card's signal and play it on a chosen output. Off by default; warns about feedback, never blocks.
+const RETS = { cRc: 'real mic', cSp: 'samples', cHp: 'headphones', cCa: 'call audio' };
+const retCfg = id => cfg.settings['ret_' + id] ||= { on: false, dev: '', vol: 1, inDev: '' };
+for (const [id, label] of Object.entries(RETS)) {
+  const row = document.createElement('div'); row.className = 'at ret'; row.title = 'Hear this ' + label + ' on an output of your choice (off by default).';
+  row.innerHTML = `<label class="sw"><input type="checkbox" id="rt_${id}_on"><span class="knob"></span></label> ↩ hear <select id="rt_${id}_dev"></select><label class="vl">vol <input type="range" id="rt_${id}_vol" min="0" max="1.5" step="0.01" value="1"><em id="rt_${id}_volT">100%</em></label><i class="bar" style="flex:1 0 100%"><u id="rt_${id}_m"></u></i><div class="warnline" id="rt_${id}_w" hidden></div>`;
+  $(id).append(row);
+}
+const retDevName = id => { const sel = $('rt_' + id + '_dev'); return sel.value ? (sel.selectedOptions[0]?.textContent || '') : optName($('monOut')); };
+const applyRet = async id => {
+  const c = retCfg(id);
+  try {
+    if (id === 'cRc') { eng.rcRet = c.on; await mic(); }
+    if (id === 'cCa') { if (c.on && !c.inDev) { say('Call audio: choose a source first.'); c.on = false; $('rt_cCa_on').checked = false; } else await eng.setCallSource(c.on, c.inDev); }
+    await eng.setReturn(id, c.on, c.vol, c.dev);
+  } catch (x) { say('Return (' + RETS[id] + '): ' + x.message); }
+};
+for (const id of Object.keys(RETS)) {
+  $('rt_' + id + '_on').onchange = e => { retCfg(id).on = e.target.checked; save(); applyRet(id); };
+  $('rt_' + id + '_dev').onchange = e => { retCfg(id).dev = e.target.value; save(); applyRet(id); };
+  $('rt_' + id + '_vol').oninput = e => { const c = retCfg(id); c.vol = +e.target.value; $('rt_' + id + '_volT').textContent = Math.round(c.vol * 100) + '%'; if (c.on) eng.ret[id].g.gain.value = c.vol; };
+  $('rt_' + id + '_vol').onchange = () => save();
+}
+$('rt_cCa_in').onchange = e => { retCfg('cCa').inDev = e.target.value; save(); if (retCfg('cCa').on) applyRet('cCa'); };
+const ivr = setInterval(async () => {
+  if (!cfg || !cfg.settings) return; clearInterval(ivr); const { outputs, inputs } = await eng.devices();
+  fill($('rt_cCa_in'), inputs, retCfg('cCa').inDev); $('rt_cCa_in').options[0].textContent = 'Choose a source…';
+  for (const id of Object.keys(RETS)) {
+    const c = retCfg(id); fill($('rt_' + id + '_dev'), outputs, c.dev); $('rt_' + id + '_dev').options[0].textContent = 'Same as headphones';
+    $('rt_' + id + '_on').checked = !!c.on; $('rt_' + id + '_vol').value = c.vol ?? 1; $('rt_' + id + '_volT').textContent = Math.round((c.vol ?? 1) * 100) + '%';
+    if (c.on) applyRet(id);
+  }
+}, 150);
+setInterval(() => {
+  if (!cfg || !cfg.settings) return;
+  for (const id of Object.keys(RETS)) {
+    const c = retCfg(id), dev = retDevName(id), w = [];
+    if (c.on) {
+      if (isCable(dev)) w.push('Device is a cable: feedback risk');
+      if (dev === optName($('micOut'))) w.push('Same output as the virtual mic: the call would hear it');
+      if (id === 'cHp' && dev === optName($('monOut'))) w.push('Same device as the headphones: audio is doubled');
+      if ((id === 'cRc' || id === 'cCa') && !/head|earphone|earbud|buds|airpods/i.test(dev)) w.push('Not clearly headphones: speakers can feed back into the mic');
+    }
+    const el = $('rt_' + id + '_w'); el.textContent = w.join(' · '); el.hidden = !w.length;
+    $('rt_' + id + '_m').style.width = (c.on ? eng.level(eng.ret[id].an) * 100 : 0) + '%';
+  }
+}, 150);
+
+const retState = () => { const s = cfg ? cfg.settings : {}, o = { cVm: !!s.monOn }; for (const id of Object.keys(RETS)) o[id] = !!(s['ret_' + id] && s['ret_' + id].on); return o; };
+// Phone / bridge toggles a return: same code path as clicking the switch on the PC.
+window.api.onRet && window.api.onRet((id, on) => { const el = id === 'cVm' ? $('monOn') : $('rt_' + id + '_on'); if (!el || el.disabled) return; el.checked = !!on; el.onchange({ target: el }); });
 
 // ---- Assistant tab (local agent through opencode serve; voice goes through the router while this tab is open) ----
 const AS = (m, a) => window.api.as(m, a);

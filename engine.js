@@ -6,7 +6,28 @@ export class Engine {
     const an = c => { const a = c.createAnalyser(); a.fftSize = 512; return a; };
     this.anMic = an(this.micCtx); this.anMon = an(this.monCtx); this.anIn = an(this.micCtx);
     this.micBus.connect(this.anMic); this.monGain.connect(this.anMon);
-    this.sendToMic = false; this.monitor = true; this.buffers = new Map(); this.active = new Set(); this.byKey = new Map(); this.onChange = () => {}; this.micStream = null; this.micSrc = null; }
+    this.sendToMic = false; this.monitor = true; this.buffers = new Map(); this.active = new Set(); this.byKey = new Map(); this.onChange = () => {}; this.micStream = null; this.micSrc = null;
+    this.ret = {}; this.rcRet = false;
+    this.makeRet('cRc', this.micCtx); this.makeRet('cSp', this.micCtx); this.makeRet('cCa', this.micCtx); this.makeRet('cHp', this.monCtx);
+    this.monOutG.connect(this.ret.cHp.g); }
+  /** Return ("hear") taps: one per card, silent and paused until switched on. They never feed any output path. */
+  makeRet(id, ctx) {
+    const g = ctx.createGain(); g.gain.value = 0; const dest = ctx.createMediaStreamDestination(), an = ctx.createAnalyser(); an.fftSize = 512; g.connect(dest); g.connect(an);
+    const el = new Audio(); el.srcObject = dest.stream; this.ret[id] = { g, an, el, ctx, on: false };
+  }
+  async setReturn(id, on, vol, deviceId) {
+    const r = this.ret[id]; r.on = !!on; r.g.gain.setTargetAtTime(on ? vol : 0, r.ctx.currentTime, 0.01);
+    if (on) { if (r.ctx.state === 'suspended') r.ctx.resume(); if (r.el.setSinkId) await r.el.setSinkId(deviceId && deviceId !== 'default' ? deviceId : ''); await r.el.play().catch(() => {}); } else r.el.pause();
+  }
+  /** Call audio: capture an input device that carries it (e.g. a cable's recording side). Goes to the return tap only. */
+  async setCallSource(on, deviceId) {
+    const seq = this.caSeq = (this.caSeq || 0) + 1; this.caSrc?.disconnect(); this.caSrc = null;
+    if (!on || !deviceId) { this.caStream?.getTracks().forEach(t => t.stop()); this.caStream = null; return; }
+    this.caStream?.getTracks().forEach(t => t.stop());
+    const s = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: deviceId }, echoCancellation: false, noiseSuppression: false } });
+    if (seq !== this.caSeq) { s.getTracks().forEach(t => t.stop()); return; }
+    this.caStream = s; this.caSrc = this.micCtx.createMediaStreamSource(s); this.caSrc.connect(this.ret.cCa.g);
+  }
   async devices() {
     try { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach(t => t.stop()); } catch {}
     const all = await navigator.mediaDevices.enumerateDevices();
@@ -36,6 +57,7 @@ export class Engine {
     const targets = [];
     if (this.sendToMic) targets.push([this.micCtx, this.micGain]);
     if (this.monitor && !this.callMon) targets.push([this.monCtx, this.monGain]);
+    if (this.ret.cSp.on) targets.push([this.micCtx, this.ret.cSp.g]);
     const set = new Set(); this.byKey.set(key, set);
     for (const [ctx, gain] of targets) {
       if (ctx.state === 'suspended') ctx.resume();
@@ -56,15 +78,16 @@ export class Engine {
   // Real mic: `mix` sends it to the virtual mic; `hear` plays it in the headphones (sidetone). Independent toggles, one shared stream.
   async setMic(mix, hear, deviceId) {
     const seq = this.micSeq = (this.micSeq || 0) + 1;
-    this.micSrc?.disconnect(); this.monSrc?.disconnect(); this.micSrc = this.monSrc = null;
+    this.micSrc?.disconnect(); this.monSrc?.disconnect(); this.rcSrc?.disconnect(); this.micSrc = this.monSrc = this.rcSrc = null;
     this.mixOn = mix; this.hearOn = hear;
-    if (!mix && !hear) { this.micStream?.getTracks().forEach(t => t.stop()); this.micStream = null; return; }
+    if (!mix && !hear && !this.rcRet) { this.micStream?.getTracks().forEach(t => t.stop()); this.micStream = null; return; }
     if (this.micStreamId !== (deviceId || '') || !this.micStream?.active) {
       this.micStream?.getTracks().forEach(t => t.stop());
       const s = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: deviceId ? { exact: deviceId } : undefined, echoCancellation: false, noiseSuppression: false } });
       if (seq !== this.micSeq) { s.getTracks().forEach(t => t.stop()); return; } // a newer call took over
       this.micStream = s; this.micStreamId = deviceId || '';
     }
+    if (this.rcRet) { this.rcSrc = this.micCtx.createMediaStreamSource(this.micStream); this.rcSrc.connect(this.ret.cRc.g); }
     if (mix) { this.micSrc = this.micCtx.createMediaStreamSource(this.micStream); this.micMuteG = this.micCtx.createGain(); this.micMuteG.gain.value = this.micMuted ? 0 : (this.vMic ?? 1); this.micSrc.connect(this.micMuteG); this.micMuteG.connect(this.mixGate); this.micMuteG.connect(this.anIn); }
     if (hear) { this.monSrc = this.monCtx.createMediaStreamSource(this.micStream); this.monMuteG = this.monCtx.createGain(); this.monMuteG.gain.value = (this.monMuted || this.callMon) ? 0 : (this.vMic ?? 1); this.monSrc.connect(this.monMuteG); this.monMuteG.connect(this.monOutG); }
   }
