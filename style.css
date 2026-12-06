@@ -78,13 +78,13 @@ body:not(.edit) .snd .gain,body:not(.edit) .snd .del,body:not(.edit) .snd .move{
 .acard{min-width:0}.acard .at.ret{gap:.4rem .6rem}.acard .at.ret select,.acard .at select{flex:1 1 0;min-width:0;max-width:100%;width:100%;box-sizing:border-box;text-overflow:ellipsis}
 .acard .at.ret select{flex:1 1 60%}.acard .at.ret .vl{flex:1 1 100%}.acard .at.ret .vl input{flex:1}
 .acard .at label:has(#rt_cCa_in){flex:1 1 100%;display:flex;gap:.5rem;align-items:center}
-#mixg{position:relative;display:grid;grid-template-columns:1.25fr .9fr 1.1fr;gap:4.6rem;text-align:left;align-items:center;margin-bottom:.6rem}
+#mixg{position:relative;display:grid;grid-template-columns:1.25fr .9fr 1.1fr;gap:4.6rem;text-align:left;align-items:start;margin-bottom:.6rem}#mixg .gcol:last-of-type{align-self:end}
 #mixg .gcol{display:flex;flex-direction:column;gap:2.2rem;min-width:0;position:relative;z-index:1}
 .gn{background:#202026;border:1px solid #2f4b8f;border-radius:10px;padding:.6rem .8rem;display:flex;flex-direction:column;gap:.4rem;min-width:0}
 .gn.mute{opacity:.6}.gh{display:flex;justify-content:space-between;align-items:center}.gh small{color:#888;font-weight:400}.gh2{display:flex;justify-content:space-between;align-items:center;font-size:.8rem;color:#aaa}
 .gc{display:flex;gap:.5rem;align-items:center}.gc input[type=range]{flex:1;min-width:0}.gc em{font-size:.8rem;color:#aaa;min-width:3.2em;text-align:right}.gm{padding:.3rem .6rem}.gm.on{background:#c0392b;color:#fff}
 #gCuSel{width:100%;box-sizing:border-box;min-width:0}
-#gw{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:0}
+#gw{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:2}
 #gw path{fill:none;stroke-width:3;stroke-linecap:round}#gw .w-on{stroke:#16a34a}#gw .w-off{stroke:#555;stroke-dasharray:5 6}#gw .w-bad{stroke:#f59e0b}
 #gw circle{pointer-events:all;cursor:pointer;fill:#202026;stroke-width:2}#gw text{fill:#eee;font-size:11px;text-anchor:middle;dominant-baseline:central;pointer-events:none}
 #gWarn .warnline{margin:.2rem 0}#adv{margin-top:.8rem;text-align:left}#adv summary{cursor:pointer;color:#888;font-size:.85rem}
@@ -93,3 +93,5 @@ body:not(.edit) .snd .gain,body:not(.edit) .snd .del,body:not(.edit) .snd .move{
 #sbPad{text-align:left;margin-top:1rem;border-top:1px solid #333;padding-top:.6rem}#sbPad h3{margin:0 0 .4rem;font-size:.75rem;color:#888;text-transform:uppercase}
 #gChips{display:none;gap:.4rem;flex-wrap:wrap;margin:.4rem 0}.chip{font-size:.8rem;padding:.3rem .6rem}.chip.on{border-color:#16a34a;background:#14301b}.chip.bad{border-color:#f59e0b}
 @media(max-width:900px){#gChips{display:flex}}
+#mixg .gcol{min-height:110px}.gn.dragging{opacity:.35}.gh{cursor:grab}.gtools{font-size:.75rem;color:#888;text-align:right;margin:.2rem 0}.gtools .chg{font-size:.75rem;padding:.15rem .5rem}
+#gw path{opacity:.75}

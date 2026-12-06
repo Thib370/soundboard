@@ -306,14 +306,14 @@ const HEADSET = /head|casque|earphone|earbud|buds|airpods|hyperx|arctis|cloud/i;
 const outDev = () => apData.devices.find(d => d.def);
 const setOutCu = on => { cfg.settings.outCu = on; save(); eng.setLoopToMic(window.loopStream, on); if (on && !window.loopStream) say('My output copy needs the PC audio capture (see the PC audio card).'); };
 const ARW = {
-  sbOut: { from: 'gSb', to: 'gOut', fs: 'r', ts: 'l', get: () => soundsHeard(), tog: () => setMon(!soundsHeard(), voiceHeard()), label: 'Soundboard → my output (hear the samples)' },
-  sbCu: { t: .88, from: 'gSb', to: 'gCu', fs: 'r', ts: 'l', get: () => $('send').checked, tog: () => setChk($('send'), !$('send').checked), label: 'Soundboard → custom output' },
-  micOut: { from: 'gMic', to: 'gOut', fs: 'r', ts: 'l', get: () => voiceHeard(), tog: () => setMon(soundsHeard(), !voiceHeard()), label: 'My voice → my output (hear myself)' },
-  micCu: { t: .88, from: 'gMic', to: 'gCu', fs: 'r', ts: 'l', get: () => $('mix').checked, tog: () => setChk($('mix'), !$('mix').checked), label: 'My voice → custom output (call)' },
-  outCu: { from: 'gOut', to: 'gCu', fs: 'r', ts: 'l', get: () => !!cfg.settings.outCu, tog: () => setOutCu(!cfg.settings.outCu), label: 'My output → custom output (copy of everything I hear)' },
+  sbOut: { fa: .3, ta: .5, from: 'gSb', to: 'gOut', fs: 'r', ts: 'l', get: () => soundsHeard(), tog: () => setMon(!soundsHeard(), voiceHeard()), label: 'Soundboard → my output (hear the samples)' },
+  sbCu: { fa: .7, ta: .25, t: .85, from: 'gSb', to: 'gCu', fs: 'r', ts: 'l', get: () => $('send').checked, tog: () => setChk($('send'), !$('send').checked), label: 'Soundboard → custom output' },
+  micOut: { fa: .2, ta: .8, from: 'gMic', to: 'gOut', fs: 'r', ts: 'l', get: () => voiceHeard(), tog: () => setMon(soundsHeard(), !voiceHeard()), label: 'My voice → my output (hear myself)' },
+  micCu: { fa: .5, ta: .6, t: .75, from: 'gMic', to: 'gCu', fs: 'r', ts: 'l', get: () => $('mix').checked, tog: () => setChk($('mix'), !$('mix').checked), label: 'My voice → custom output (call)' },
+  outCu: { fa: .5, ta: .9, from: 'gOut', to: 'gCu', fs: 'r', ts: 'l', get: () => !!cfg.settings.outCu, tog: () => setOutCu(!cfg.settings.outCu), label: 'My output → custom output (copy of everything I hear)' },
 };
-const PCOUT = { from: 'gPc', to: 'gOut', fs: 'r', ts: 'l', get: () => true, fixed: true, label: 'PC audio → my output (always)' };
-const MICREAL = { t: .5, from: 'gMic', to: 'gReal', fs: 'r', ts: 'l', get: () => true, fixed: true, label: 'My microphone → real microphone output (direct, always)' };
+const PCOUT = { fa: .5, ta: .2, from: 'gPc', to: 'gOut', fs: 'r', ts: 'l', get: () => true, fixed: true, label: 'PC audio → my output (always)' };
+const MICREAL = { fa: .8, ta: .5, t: .8, from: 'gMic', to: 'gReal', fs: 'r', ts: 'l', get: () => true, fixed: true, label: 'My microphone → real microphone output (direct, always)' };
 function gArrows() { const o = {}; for (const k in ARW) o[k] = !!ARW[k].get(); return o; }
 function gNodes() {
   const s = cfg ? cfg.settings : {}, od = outDev() || {};
@@ -340,9 +340,9 @@ function drawG() {
   const warns = gWarns(), all = { pcOut: PCOUT, micReal: MICREAL, ...ARW }, rc = id => { const r = $(id).getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)].join(','); };
   const sig = Math.round(box.width) + 'x' + Math.round(box.height) + Object.entries(all).map(([k, a]) => k + a.get() + rc(a.from) + rc(a.to)).join('|') + warns.map(x => x.join(':')).join('|');
   if (sig === gSig) return; gSig = sig; svg.replaceChildren();
-  const pt = (id, side) => { const r = $(id).getBoundingClientRect(), x = r.left - box.left, y = r.top - box.top; return { l: [x, y + r.height / 2, -1, 0], r: [x + r.width, y + r.height / 2, 1, 0], t: [x + r.width / 2, y, 0, -1], b: [x + r.width / 2, y + r.height, 0, 1] }[side]; };
+  const pt = (id, side, f = .5) => { const r = $(id).getBoundingClientRect(), x = r.left - box.left, y = r.top - box.top; return { l: [x, y + r.height * f, -1, 0], r: [x + r.width, y + r.height * f, 1, 0], t: [x + r.width / 2, y, 0, -1], b: [x + r.width / 2, y + r.height, 0, 1] }[side]; };
   for (const [k, a] of Object.entries(all)) {
-    const A = pt(a.from, a.fs), B = pt(a.to, a.ts), d = 70, on = a.get(), bad = on && warns.some(x => x[0] === k);
+    const A = pt(a.from, a.fs, a.fa), B = pt(a.to, a.ts, a.ta), d = 70, on = a.get(), bad = on && warns.some(x => x[0] === k);
     const c1 = [A[0] + A[2] * d, A[1] + A[3] * d], c2 = [B[0] + B[2] * d, B[1] + B[3] * d], m = a.t ?? .5, u = 1 - m;
     const px = u*u*u*A[0] + 3*u*u*m*c1[0] + 3*u*m*m*c2[0] + m*m*m*B[0], py = u*u*u*A[1] + 3*u*u*m*c1[1] + 3*u*m*m*c2[1] + m*m*m*B[1];
     const p = document.createElementNS(NS, 'path'); p.setAttribute('d', `M${A[0]},${A[1]} C${c1[0]},${c1[1]} ${c2[0]},${c2[1]} ${B[0]},${B[1]}`); p.setAttribute('class', bad ? 'w-bad' : on ? 'w-on' : 'w-off'); svg.append(p);
@@ -385,7 +385,27 @@ setInterval(() => {
   if (od) { setv('gOutVol', od.vol); $('gOutVolT').textContent = od.vol + '%'; $('gOutMute').textContent = od.muted ? '🔇' : '🔊'; $('gOutMute').classList.toggle('on', !!od.muted); $('gOutN').textContent = od.name; }
   $('gOutM').style.width = sysLv * 100 + '%';
 }, 200);
-const gwait = setInterval(() => { if (cfg && cfg.settings) { clearInterval(gwait); eng.setSbMute(!!cfg.settings.sbMute); applyVols(); $('vcOn').checked = cfg.settings.voiceOn !== false; $('vcVol').value = cfg.settings.vcVol ?? 1; $('vcVolT').textContent = Math.round($('vcVol').value * 100) + '%'; } }, 100);
+const gwait = setInterval(() => { if (cfg && cfg.settings) { clearInterval(gwait); eng.setSbMute(!!cfg.settings.sbMute); applyLayout(); applyVols(); $('vcOn').checked = cfg.settings.voiceOn !== false; $('vcVol').value = cfg.settings.vcVol ?? 1; $('vcVolT').textContent = Math.round($('vcVol').value * 100) + '%'; } }, 100);
+
+// Drag & drop: move a box (by its title) to another place or column; the layout is saved. Wires follow.
+const gCols = () => [...document.querySelectorAll('#mixg .gcol')];
+let dragEl = null;
+const saveLayout = () => { cfg.settings.gLayout = gCols().map(c => [...c.querySelectorAll('.gn')].map(n => n.id)); save(); };
+document.querySelectorAll('#mixg .gn').forEach(n => {
+  const h = n.querySelector('.gh'); h.title = 'Drag to move'; h.addEventListener('mousedown', () => { n.draggable = true; });
+  n.addEventListener('dragstart', e => { dragEl = n; n.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', n.id); });
+  n.addEventListener('dragend', () => { n.draggable = false; n.classList.remove('dragging'); dragEl = null; saveLayout(); gSig = ''; });
+});
+document.addEventListener('mouseup', () => document.querySelectorAll('.gn[draggable=true]').forEach(n => { n.draggable = false; }));
+gCols().forEach(c => {
+  c.addEventListener('dragover', e => { if (!dragEl) return; e.preventDefault(); const after = [...c.querySelectorAll('.gn:not(.dragging)')].find(x => e.clientY < x.getBoundingClientRect().top + x.offsetHeight / 2); if (after) { if (dragEl.nextElementSibling !== after) c.insertBefore(dragEl, after); } else if (c.lastElementChild !== dragEl) c.append(dragEl); });
+  c.addEventListener('drop', e => e.preventDefault());
+});
+function applyLayout() {
+  const L = cfg.settings.gLayout, all = ['gPc', 'gSb', 'gMic', 'gOut', 'gCu', 'gReal']; if (!Array.isArray(L) || L.length !== 3 || !all.every(i => L.flat().includes(i))) return;
+  const cols = gCols(); L.forEach((ids, i) => ids.forEach(id => { if ($(id)) cols[i].append($(id)); })); gSig = '';
+}
+$('gReset').onclick = () => { delete cfg.settings.gLayout; save(); location.reload(); };
 
 // Remote (phone) commands: same effects as touching the controls here.
 window.api.onMixSet && window.api.onMixSet(c => {
