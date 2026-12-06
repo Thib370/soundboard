@@ -109,7 +109,7 @@ app.whenReady().then(() => {
     getCfg: () => { try { return { bridge: JSON.parse(fs.readFileSync(bf(), 'utf8')) }; } catch { return {}; } },
     saveCfg: c => { fs.mkdirSync(data(), { recursive: true }); const t = bf() + '.tmp'; fs.writeFileSync(t, JSON.stringify(c.bridge, null, 1)); fs.renameSync(t, bf()); },
     validId: id => load().sounds.some(s => s.id === id),
-    onCommand: c => c.t === 'stop' ? send('stop') : c.t === 'micmute' ? send('mic-mute', !!c.muted) : c.t === 'ret' ? send('ret', c.id, !!c.on) : c.t === 'app' ? send('app', c.exe, c.to) : c.t === 'apps' ? send('apps-refresh') : c.t === 'levels' ? send('levels-sub', !!c.on) : c.t === 'set' ? send('mix-set', c) : c.t === 'arrow' ? send('mix-arrow', c.id, !!c.on) : c.t === 'voice' ? router.handleText(c.text) : c.t === 'leave' ? teams.leave().then(r => send('teams-log', { t: Date.now(), msg: r }), e => send('teams-log', { t: Date.now(), msg: 'Leave failed: ' + e.message })) : c.t === 'mute' ? teams.setMute(c.muted).then(r => send('teams-log', { t: Date.now(), msg: r }), e => send('teams-log', { t: Date.now(), msg: 'Mute failed: ' + e.message })) : c.t === 'brief' ? runBrief() : c.t === 'join' ? joinAndPlay(c) : send('play', c.id),
+    onCommand: c => c.t === 'stop' ? send('stop') : c.t === 'micmute' ? send('mic-mute', !!c.muted) : c.t === 'ret' ? send('ret', c.id, !!c.on) : c.t === 'apps' ? send('apps-refresh') : c.t === 'levels' ? send('levels-sub', !!c.on) : c.t === 'set' ? send('mix-set', c) : c.t === 'arrow' ? send('mix-arrow', c.id, !!c.on) : c.t === 'voice' ? router.handleText(c.text) : c.t === 'leave' ? teams.leave().then(r => send('teams-log', { t: Date.now(), msg: r }), e => send('teams-log', { t: Date.now(), msg: 'Leave failed: ' + e.message })) : c.t === 'mute' ? teams.setMute(c.muted).then(r => send('teams-log', { t: Date.now(), msg: r }), e => send('teams-log', { t: Date.now(), msg: 'Mute failed: ' + e.message })) : c.t === 'brief' ? runBrief() : c.t === 'join' ? joinAndPlay(c) : send('play', c.id),
   });
   ipcMain.on('voice-audio', (_, buf) => voiceAudio(buf));
   ipcMain.handle('tr', async (_, k, a = {}) => {
@@ -139,11 +139,6 @@ app.whenReady().then(() => {
   const csv = t => { const rows = []; let r = [], f = '', q = false; for (let i = 0; i < t.length; i++) { const c = t[i]; if (q) { if (c === '"') { if (t[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; } else if (c === '"') q = true; else if (c === ',') { r.push(f); f = ''; } else if (c === '\n') { r.push(f.replace(/\r$/, '')); rows.push(r); r = []; f = ''; } else f += c; } if (f || r.length) { r.push(f); rows.push(r); } return rows; };
   ipcMain.handle('apps', async (_, m, a = {}) => {
     if (process.platform !== 'win32') return { apps: [], devices: [] };
-    if (m === 'route') {
-      if (!/^[\w .()\-]{1,80}\.exe$/i.test(a.exe || '')) throw new Error('bad app');
-      const { devices } = await ipcMain._apps(); const d = devices.find(x => x.id === a.dev); if (!d) throw new Error('unknown device');
-      await svv(['/SetAppDefault', d.id, 'all', a.exe]); return true;
-    }
     if (m === 'vol' || m === 'mute') {
       const t = a.kind === 'app' ? a.exe : a.kind === 'out' ? 'out' : '', sc = await ipcMain._apps();
       const it = a.kind === 'app' ? sc.apps.find(x => x.exe.toLowerCase() === String(a.exe).toLowerCase()) : sc.devices.find(x => x.def);

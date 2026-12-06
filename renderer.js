@@ -282,36 +282,24 @@ window.api.onLevelsSub && window.api.onLevelsSub(on => { lvSub = on; });
 setInterval(() => { if (lvSub) window.api.bridgeLevels({ hp: sysLv }); }, 1000);
 
 // Apps playing: 3 buttons per app. Me = default output, Call = virtual mic, Both = virtual mic + Call monitor. Refreshes only on demand (no timer: each scan launches a process).
-const CALLAPP = /teams|discord|zoom|skype|slack|webex|brave|chrome|msedge|firefox/i, routed = new Set();
 let apData = { apps: [], devices: [] }, apBusy = false;
-const vmDev = () => { const n = optName($('micOut')).replace(/ \(.*$/, '').toLowerCase(); return apData.devices.find(d => d.name.toLowerCase().includes(n)); };
-const apTo = a => { const v = vmDev(), cur = apData.devices.find(d => d.name.includes('(' + a.dev + ')')); return v && cur && cur.id === v.id ? 'call' : 'me'; };
-async function apSet(exe, to, quiet) {
-  if (!apData.devices.length) await apRefresh(); const d = to === 'me' ? apData.devices.find(x => x.def) : vmDev();
-  if (!d) return say('App route: ' + (to === 'me' ? 'no default output' : 'virtual mic output not found'));
-  try { await window.api.apps('route', { exe, dev: d.id }); to === 'me' ? routed.delete(exe) : routed.add(exe); } catch (x) { say('App route: ' + x.message); }
-  if (!quiet) await apRefresh();
-}
-$('apRst').onclick = async () => { for (const e of [...routed]) await apSet(e, 'me', true); await apRefresh(); };
 $('apRef').onclick = () => apRefresh();
 async function apRefresh() {
   if (apBusy) return; apBusy = true;
   try { apData = await window.api.apps('list'); } catch (x) { $('apInfo').textContent = 'unavailable: ' + x.message; apBusy = false; return; }
-  const act = apData.apps.filter(a => a.active || routed.has(a.exe)), box = $('apList'); box.replaceChildren();
+  const act = apData.apps.filter(a => a.active), box = $('apList'); box.replaceChildren();
   $('apInfo').textContent = act.length ? '' : 'nothing playing (press ↻ after starting a sound)';
   for (const a of act) {
-    const to = apTo(a), row = document.createElement('div'); row.className = 'at'; row.innerHTML = '<b style="flex:1 1 100%">' + (a.active ? '● ' : '○ ') + esc(a.name) + '</b>';
-    for (const [k, l] of [['me', '🎧 Me'], ['call', '📤 Custom']]) { const b = document.createElement('button'); b.textContent = l; if (k === to) b.className = 'sel'; b.onclick = () => apSet(a.exe, k); row.append(b); }
+    const row = document.createElement('div'); row.className = 'at'; row.innerHTML = '<b style="flex:1 1 100%">' + (a.active ? '● ' : '○ ') + esc(a.name) + '</b>';
     const mb = document.createElement('button'); mb.className = 'gm' + (a.muted ? ' on' : ''); mb.textContent = a.muted ? '🔇' : '🔊'; mb.onclick = () => appSetVol(a.exe, 'mute', !a.muted); row.append(mb);
     const sl = document.createElement('input'); sl.type = 'range'; sl.min = 0; sl.max = 100; sl.value = a.vol; sl.oninput = () => appSetVol(a.exe, 'vol', +sl.value); row.append(sl);
-    if (to !== 'me' && CALLAPP.test(a.exe)) { const e = document.createElement('div'); e.className = 'warnline'; e.style.flex = '1 1 100%'; e.textContent = 'Call app sent to the custom output: it may hear itself (loop)'; row.append(e); }
     box.append(row);
   }
-  window.apListData = act.map(a => ({ exe: a.exe, name: a.name, active: a.active, to: apTo(a), vol: a.vol, muted: !!a.muted })); apBusy = false;
+  window.apListData = act.map(a => ({ exe: a.exe, name: a.name, active: a.active, vol: a.vol, muted: !!a.muted })); apBusy = false;
 }
 document.querySelectorAll('.ntab').forEach(b => b.addEventListener('click', () => { if (b.dataset.p === 'pAudio') setTimeout(apRefresh, 50); }));
 setTimeout(apRefresh, 1500);
-window.api.onApp && window.api.onApp((exe, to) => apSet(exe, to === 'both' ? 'call' : to)); window.api.onAppsRefresh && window.api.onAppsRefresh(() => apRefresh());
+window.api.onAppsRefresh && window.api.onAppsRefresh(() => apRefresh());
 
 // ---- Mix graph (main Audio view): PC audio + soundboard -> my output -> default mic / custom output. Drives the same controls as the Advanced cards.
 const HEADSET = /head|casque|earphone|earbud|buds|airpods|hyperx|arctis|cloud/i;
@@ -322,7 +310,6 @@ const ARW = {
   sbCu: { from: 'gSb', to: 'gCu', fs: 'r', ts: 'l', get: () => $('send').checked, tog: () => setChk($('send'), !$('send').checked), label: 'Soundboard → custom output' },
   micOut: { from: 'gMic', to: 'gOut', fs: 'l', ts: 'r', get: () => voiceHeard(), tog: () => setMon(soundsHeard(), !voiceHeard()), label: 'My voice → my output (hear myself)' },
   micCu: { from: 'gMic', to: 'gCu', fs: 'b', ts: 't', get: () => $('mix').checked, tog: () => setChk($('mix'), !$('mix').checked), label: 'My voice → custom output (call)' },
-  pcCu: { from: 'gPc', to: 'gCu', fs: 'r', ts: 'l', get: () => routed.size > 0, tog: async () => { if (routed.size) { for (const e of [...routed]) await apSet(e, 'me', true); } else { for (const a of apData.apps.filter(x => x.active)) await apSet(a.exe, 'call', true); } await apRefresh(); }, label: 'PC audio → custom output (send what is playing to the call)' },
   outCu: { from: 'gOut', to: 'gCu', fs: 'r', ts: 'l', get: () => !!cfg.settings.outCu, tog: () => setOutCu(!cfg.settings.outCu), label: 'My output → custom output (copy of everything I hear)' },
 };
 const PCOUT = { from: 'gPc', to: 'gOut', fs: 'r', ts: 'l', get: () => true, label: 'PC audio → my output (always)' };
@@ -334,8 +321,6 @@ function gNodes() {
 function gWarns() {
   const w = [], cu = optName($('micOut')), od = outDev(), on = k => ARW[k].get();
   if (on('outCu') && isCable(cu)) w.push(['outCu', 'My output → custom output: the call hears everything you hear, including other people (echo / loop).']);
-  if (on('pcCu') && [...routed].some(e => CALLAPP.test(e))) w.push(['pcCu', 'A call or browser app is sent to the custom output: the call may hear itself (loop).']);
-  if (on('outCu') && routed.size) w.push(['outCu', 'Apps are also sent straight to the custom output: they would play twice.']);
   if (on('outCu') && on('sbCu') && on('sbOut')) w.push(['sbCu', 'Soundboard reaches the custom output twice (directly and through my output).']);
   if (on('micOut') && od && !HEADSET.test(od.name)) w.push(['micOut', 'Hearing your voice on an output that is not clearly a headset can feed back into the mic.']);
   if (od && cu && od.name.includes('(' + cu.replace(/^.*\((.*)\)$/, '$1') + ')') && !/^default/i.test(cu) && cu !== '') w.push(['outCu', 'Custom output is the same device as my output.']);
