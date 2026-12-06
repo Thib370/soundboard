@@ -95,3 +95,4 @@ body:not(.edit) .snd .gain,body:not(.edit) .snd .del,body:not(.edit) .snd .move{
 @media(max-width:900px){#gChips{display:flex}}
 #mixg .gcol{min-height:110px}.gn.dragging{opacity:.35}.gh{cursor:grab}.gtools{font-size:.75rem;color:#888;text-align:right;margin:.2rem 0}.gtools .chg{font-size:.75rem;padding:.15rem .5rem}
 #gw path{opacity:.75}
+#air{display:none}.rb{padding:.15rem .5rem;font-size:.75rem}.rb.recording{background:#c0392b;color:#fff}

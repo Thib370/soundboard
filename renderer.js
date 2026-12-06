@@ -77,26 +77,32 @@ $('stop').onclick = () => eng.stopAll();
 $('add').onclick = async () => { for (const p of await window.api.pick()) await addSound(p.split(/[\\/]/).pop().replace(/\.[^.]+$/, ''), p); };
 $('imp').onclick = async () => { const u = $('url').value.trim(); if (!u) return; say('Downloading…'); try { const r = await window.api.importUrl(u); await addSound(r.name, r.path); $('url').value = ''; say('Added: ' + r.name); } catch (e) { say('Import failed: ' + e.message); } };
 $('upd').onclick = async () => { say('Updating yt-dlp…'); try { await window.api.updateYtdlp(); say('yt-dlp updated'); } catch (e) { say(e.message); } };
-// Record own sample from the selected real mic (max 60 s), saved as a new sound.
-let rec = null, recTimer = null, recMax = null;
-async function stopRec() { if (rec && rec.state !== 'inactive') rec.stop(); }
-$('rec').onclick = async () => {
-  if (rec && rec.state === 'recording') return stopRec();
+// Record a new sample from: my microphone, audio from the PC, or everything I hear (max 60 s). Click again to stop.
+let recCur = null;
+async function recordFrom(src) {
+  if (recCur) return recCur.stop();
+  const btns = [...document.querySelectorAll('.rb')], mine = btns.find(b => b.dataset.src === src);
+  let stream, note = '';
   try {
-    const id = $('micIn').value, stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: id ? { exact: id } : undefined, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-    const chunks = []; rec = new MediaRecorder(stream); const t0 = Date.now();
-    rec.ondataavailable = e => e.data.size && chunks.push(e.data);
-    const myT = { t: null, m: null }; rec.onstop = async () => {
-      clearInterval(myT.t); clearTimeout(myT.m); stream.getTracks().forEach(t => t.stop()); $('rec').textContent = '● Record'; $('rec').classList.remove('recording');
+    const clone = () => { if (!window.loopStream || !window.loopStream.getAudioTracks().length) throw new Error('PC audio capture is not running (see the Audio from PC box)'); return new MediaStream(window.loopStream.getAudioTracks().map(t => t.clone())); };
+    if (src === 'mic') { const id = $('micIn').value; stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: id ? { exact: id } : undefined, echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); }
+    else if (src === 'pc') {
+      try { const st = await navigator.mediaDevices.getDisplayMedia({ audio: { suppressLocalAudioPlayback: true }, video: true }); st.getVideoTracks().forEach(t => { t.stop(); st.removeTrack(t); }); if (!st.getAudioTracks().length) throw new Error('no audio'); stream = st; }
+      catch { stream = clone(); note = ' (includes Soundboard sounds)'; }
+    } else stream = clone();
+    const chunks = [], r = new MediaRecorder(stream), t0 = Date.now(); let tm = null, mx = null;
+    r.ondataavailable = e => e.data.size && chunks.push(e.data);
+    r.onstop = async () => {
+      clearInterval(tm); clearTimeout(mx); recCur = null; stream.getTracks().forEach(t => t.stop()); btns.forEach(b => { b.textContent = '● Rec'; b.classList.remove('recording'); b.disabled = false; });
       try { const buf = await new Blob(chunks, { type: 'audio/webm' }).arrayBuffer(); if (!buf.byteLength) throw new Error('empty recording');
-        const p = await window.api.saveRecording(buf); const n = $('recName').value.trim() || 'Recording ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-        await addSound(n, p); $('recName').value = ''; say('Saved: ' + n); } catch (e) { say('Recording failed: ' + e.message); }
+        const p = await window.api.saveRecording(buf), n = 'Recording ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        await addSound(n, p); say('Saved: ' + n + note); } catch (e) { say('Recording failed: ' + e.message); }
     };
-    rec.start(); $('rec').classList.add('recording');
-    const tick = () => $('rec').textContent = '■ Stop (' + Math.floor((Date.now() - t0) / 1000) + 's)'; tick(); myT.t = setInterval(tick, 500);
-    myT.m = setTimeout(stopRec, 60000);
-  } catch (e) { say('Cannot record: ' + e.message); }
-};
+    recCur = r; r.start(); btns.forEach(b => { b.disabled = b !== mine; }); mine.classList.add('recording');
+    const tick = () => { mine.textContent = '■ ' + Math.floor((Date.now() - t0) / 1000) + 's'; }; tick(); tm = setInterval(tick, 500); mx = setTimeout(() => r.stop(), 60000);
+  } catch (e) { recCur = null; say('Cannot record: ' + e.message); }
+}
+document.querySelectorAll('.rb').forEach(b => { b.onclick = () => recordFrom(b.dataset.src); });
 const fname = () => $('folderName').value.trim().slice(0, 40);
 $('fAdd').onclick = () => { const n = fname(); if (!n) return say('Type a folder name first'); if (cfg.folders.includes(n) || n === '*') return say('Folder exists or invalid'); cfg.folders.push(n); cfg.settings.folder = n; $('folderName').value = ''; save(); render(); };
 $('fRen').onclick = () => { const n = fname(), o = cur(); if (!n || cfg.folders.includes(n)) return say('Type a new, unused folder name'); cfg.folders[cfg.folders.indexOf(o)] = n; cfg.sounds.forEach(s => { if (s.folder === o) s.folder = n; }); cfg.settings.folder = n; $('folderName').value = ''; save(); render(); };
@@ -481,7 +487,7 @@ setInterval(() => $('asMic').classList.toggle('rec', !!vRec), 300);
 
 $('asTrust').onchange = async () => { if ($('asTrust').checked && !confirm('Trust mode: the model will run tools (edit files, shell…) without asking until you press STOP AI or restart the app. Physical actions (shutdown…) still need an on-screen confirm. Enable?')) { $('asTrust').checked = false; return; } await AS('trust', { on: $('asTrust').checked }); document.body.classList.toggle('trust', $('asTrust').checked); };
 const aiStop = async () => { try { vAbort(); await AS('stopAll'); } catch {} $('asTrust').checked = false; document.body.classList.remove('trust'); say('AI stopped: agent work interrupted, speech and listening cut, trust mode off.'); asPoll(); };
-$('aiStop').onclick = aiStop; window.api.onVoiceAbort && window.api.onVoiceAbort(() => vAbort());
+window.api.onVoiceAbort && window.api.onVoiceAbort(() => vAbort());
 
 // ---- Training tab: guided sentences, per-engine scores, glossary, voice print ----
 const TR = (k, a) => window.api.tr(k, a);
