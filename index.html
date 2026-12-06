@@ -24,7 +24,8 @@
 </div>
 <div id="pAudio" class="panel"><div id="aio"><svg id="wires"></svg>
 <div class="acol"><h3>Inputs</h3>
- <div class="acard" id="cAp"><div class="ah"><b>🪟 Apps playing</b><span><button id="apRef" class="chg" title="Rescan apps">↻</button> <button id="apRst" class="chg" title="Send every routed app back to your headphones">reset</button></span></div><div class="as" id="apInfo">scanning…</div><div id="apList"></div></div>
+ <div class="acard" id="cPc"><div class="ah"><b>🔊 PC audio <small>(everything playing)</small></b></div><div class="as" id="pcInfo">…</div><i class="bar"><u id="pcM"></u></i><div class="as">What the PC plays on its default output.</div></div>
+  <div class="acard" id="cAp"><div class="ah"><b>🪟 Apps playing</b><span><button id="apRef" class="chg" title="Rescan apps">↻</button> <button id="apRst" class="chg" title="Send every routed app back to your headphones">reset</button></span></div><div class="as" id="apInfo">scanning…</div><div id="apList"></div></div>
   <div class="acard" id="cRc"><div class="ah"><b>🎤 Real mic</b><label class="sw"><input type="checkbox" id="rcOn"><span class="knob"></span></label></div><div class="as" id="rcName"></div><i class="bar"><u id="rcM"></u></i>
   <div class="at"><label><input type="checkbox" id="rcCall"> → call</label><label><input type="checkbox" id="rcHp"> → headphones</label><label class="vl">vol <input type="range" id="rcVol" min="0" max="1.5" step="0.01" value="1"><em id="rcVolT">100%</em></label><button id="rcMute">🎤 live</button><button class="chg" data-pick="pkIn">change</button></div><div class="pick" id="pkIn" hidden></div><div class="warnline" id="rcWarn" hidden></div></div>
  <div class="acard" id="cSp"><div class="ah"><b>🔊 Samples</b><label class="sw"><input type="checkbox" id="spOn"><span class="knob"></span></label></div><div class="as" id="spName">idle</div>

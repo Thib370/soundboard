@@ -285,7 +285,7 @@ function audioUi() {
   $('vcName').textContent = 'records from: ' + optName($('micIn'));
   $('vcState').textContent = s.voiceOn === false ? 'disabled' : vRec ? '● listening…' : 'ready (🎙 in the Voice tab)';
   const mo = optName($('micOut')); $('vmName').textContent = mo; $('vmHint').textContent = $('discName').textContent; $('hpName').textContent = optName($('monOut'));
-  $('vmM').style.width = (s.vmOn === false ? 0 : parseFloat($('mMic').style.width) || 0) + '%'; $('hpM').style.width = (s.hpOn === false ? 0 : Math.max(parseFloat($('mMon').style.width) || 0, sysLv * 100)) + '%'; if (sysLv > 0.03) $('hpName').textContent += ' ● playing'; $('rcM').style.width = $('mIn').style.width;
+  $('vmM').style.width = (s.vmOn === false ? 0 : parseFloat($('mMic').style.width) || 0) + '%'; $('hpM').style.width = (s.hpOn === false ? 0 : parseFloat($('mMon').style.width) || 0) + '%'; $('rcM').style.width = $('mIn').style.width;
 }
 setInterval(() => { try { audioUi(); } catch {} }, 150);
 
@@ -296,6 +296,7 @@ const NS = 'http://www.w3.org/2000/svg', WIRES = [
   { from: 'cSp', to: 'cVm', chk: 'spCall', t: .7, label: 'samples→call' },
   { from: 'cSp', to: 'cHp', chk: 'spHp', t: .7, label: 'samples→hp' },
   { from: 'cVm', to: 'cMon', chk: 'monOn', t: .5, loop: true, label: 'virtual mic→monitor' },
+  { from: 'cPc', to: 'cHp', chk: null, t: .4, label: 'PC audio→headphones (always)' },
   { from: 'cCa', to: 'cHp', chk: null, t: .5, label: 'call audio' }];
 let wSig = '';
 function drawWires() {
@@ -394,7 +395,8 @@ window.startLoop = async () => {
     const c = new AudioContext(); const an = c.createAnalyser(); an.fftSize = 512; c.createMediaStreamSource(st).connect(an); loopAn = an;
   } catch (x) { say('Headset level unavailable: ' + x.message); }
 };
-setInterval(() => { sysLv = loopAn ? Math.min(1, Math.sqrt(eng.level(loopAn))) : 0; }, 100);
+setInterval(() => { sysLv = loopAn ? Math.min(1, Math.sqrt(eng.level(loopAn))) : 0; if ($('pAudio').hidden) return; $('pcM').style.width = sysLv * 100 + '%'; $('pcInfo').textContent = !loopAn ? 'level unavailable (click the Audio tab to retry)' : sysLv > 0.03 ? '● playing' : 'silent'; }, 100);
+document.querySelectorAll('.ntab').forEach(b => b.addEventListener('click', () => { if (b.dataset.p === 'pAudio' && !loopAn) window.startLoop(); }));
 window.api.onLevelsSub && window.api.onLevelsSub(on => { lvSub = on; });
 setInterval(() => { if (lvSub) window.api.bridgeLevels({ hp: sysLv }); }, 1000);
 
