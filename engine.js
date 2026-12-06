@@ -44,7 +44,13 @@ export class Engine {
     if (on) { if (deviceId !== null && this.tapEl.setSinkId) await this.tapEl.setSinkId(deviceId && deviceId !== 'default' ? deviceId : ''); await this.tapEl.play().catch(() => {}); } else this.tapEl.pause();
     this.setMicMute(this.micMuted, this.monMuted);
   }
-  setVolume(v) { this.micGain.gain.value = v; this.monGain.gain.value = v; }
+  setVolume(v) { this.vol = v; const g = this.sbMuted ? 0 : v; this.micGain.gain.value = g; this.monGain.gain.value = g; }
+  setSbMute(m) { this.sbMuted = !!m; this.setVolume(this.vol ?? 0.8); }
+  /** My output -> custom output: copy of what the default output plays (loopback stream) into the virtual-mic path. */
+  setLoopToMic(stream, on) {
+    this.loopSrc?.disconnect(); this.loopSrc = null; if (!on || !stream || !stream.getAudioTracks().length) return;
+    if (this.micCtx.state === 'suspended') this.micCtx.resume(); this.loopSrc = this.micCtx.createMediaStreamSource(stream); this.loopSrc.connect(this.micBus);
+  }
   async decode(key, bytes) { const b = await this.micCtx.decodeAudioData(bytes.slice(0)); this.buffers.set(key, b); return b; }
   level(an) { const d = new Uint8Array(an.fftSize); an.getByteTimeDomainData(d); let m = 0; for (const v of d) m = Math.max(m, Math.abs(v - 128)); return Math.min(1, m / 90); }
   forget(key) { this.stop(key); this.buffers.delete(key); this.gains.delete(key); this.byKey.delete(key); }

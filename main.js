@@ -109,7 +109,7 @@ app.whenReady().then(() => {
     getCfg: () => { try { return { bridge: JSON.parse(fs.readFileSync(bf(), 'utf8')) }; } catch { return {}; } },
     saveCfg: c => { fs.mkdirSync(data(), { recursive: true }); const t = bf() + '.tmp'; fs.writeFileSync(t, JSON.stringify(c.bridge, null, 1)); fs.renameSync(t, bf()); },
     validId: id => load().sounds.some(s => s.id === id),
-    onCommand: c => c.t === 'stop' ? send('stop') : c.t === 'micmute' ? send('mic-mute', !!c.muted) : c.t === 'ret' ? send('ret', c.id, !!c.on) : c.t === 'app' ? send('app', c.exe, c.to) : c.t === 'apps' ? send('apps-refresh') : c.t === 'levels' ? send('levels-sub', !!c.on) : c.t === 'voice' ? router.handleText(c.text) : c.t === 'leave' ? teams.leave().then(r => send('teams-log', { t: Date.now(), msg: r }), e => send('teams-log', { t: Date.now(), msg: 'Leave failed: ' + e.message })) : c.t === 'mute' ? teams.setMute(c.muted).then(r => send('teams-log', { t: Date.now(), msg: r }), e => send('teams-log', { t: Date.now(), msg: 'Mute failed: ' + e.message })) : c.t === 'brief' ? runBrief() : c.t === 'join' ? joinAndPlay(c) : send('play', c.id),
+    onCommand: c => c.t === 'stop' ? send('stop') : c.t === 'micmute' ? send('mic-mute', !!c.muted) : c.t === 'ret' ? send('ret', c.id, !!c.on) : c.t === 'app' ? send('app', c.exe, c.to) : c.t === 'apps' ? send('apps-refresh') : c.t === 'levels' ? send('levels-sub', !!c.on) : c.t === 'set' ? send('mix-set', c) : c.t === 'arrow' ? send('mix-arrow', c.id, !!c.on) : c.t === 'voice' ? router.handleText(c.text) : c.t === 'leave' ? teams.leave().then(r => send('teams-log', { t: Date.now(), msg: r }), e => send('teams-log', { t: Date.now(), msg: 'Leave failed: ' + e.message })) : c.t === 'mute' ? teams.setMute(c.muted).then(r => send('teams-log', { t: Date.now(), msg: r }), e => send('teams-log', { t: Date.now(), msg: 'Mute failed: ' + e.message })) : c.t === 'brief' ? runBrief() : c.t === 'join' ? joinAndPlay(c) : send('play', c.id),
   });
   ipcMain.on('voice-audio', (_, buf) => voiceAudio(buf));
   ipcMain.handle('tr', async (_, k, a = {}) => {
@@ -144,14 +144,22 @@ app.whenReady().then(() => {
       const { devices } = await ipcMain._apps(); const d = devices.find(x => x.id === a.dev); if (!d) throw new Error('unknown device');
       await svv(['/SetAppDefault', d.id, 'all', a.exe]); return true;
     }
+    if (m === 'vol' || m === 'mute') {
+      const t = a.kind === 'app' ? a.exe : a.kind === 'out' ? 'out' : '', sc = await ipcMain._apps();
+      const it = a.kind === 'app' ? sc.apps.find(x => x.exe.toLowerCase() === String(a.exe).toLowerCase()) : sc.devices.find(x => x.def);
+      if (!it || !t) throw new Error('unknown target');
+      if (m === 'vol') { const v = Math.max(0, Math.min(100, Math.round(+a.v))); if (!Number.isFinite(v)) throw new Error('bad volume'); await svv(['/SetVolume', it.id, String(v)]); }
+      else await svv([a.on ? '/Mute' : '/Unmute', it.id]);
+      return true;
+    }
     return ipcMain._apps();
   });
   ipcMain._apps = async () => {
     const f = path.join(app.getPath('temp'), 'svv-' + process.pid + '.csv'); await svv(['/scomma', f]);
     const rows = csv(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '')); fs.unlink(f, () => {}); const h = rows[0], ix = n => h.indexOf(n), seen = new Set(), apps = [], devices = [];
     for (const r of rows.slice(1)) { if (r.length < h.length) continue;
-      if (r[ix('Type')] === 'Device' && r[ix('Direction')] === 'Render' && r[ix('Device State')] === 'Active') devices.push({ id: r[ix('Command-Line Friendly ID')], name: r[ix('Name')] + ' (' + r[ix('Device Name')] + ')', def: !!r[ix('Default')] });
-      else if (r[ix('Type')] === 'Application' && r[ix('Direction')] === 'Render' && r[ix('Process Path')]) { const exe = path.win32.basename(r[ix('Process Path')]); if (/^electron\.exe$/i.test(exe) && /soundboard/i.test(r[ix('Process Path')])) continue; if (seen.has(exe.toLowerCase())) { if (r[ix('Device State')] === 'Active') apps.find(x => x.exe.toLowerCase() === exe.toLowerCase()).active = true; continue; } seen.add(exe.toLowerCase()); apps.push({ name: r[ix('Name')], exe, active: r[ix('Device State')] === 'Active', dev: r[ix('Device Name')] }); } }
+      if (r[ix('Type')] === 'Device' && r[ix('Direction')] === 'Render' && r[ix('Device State')] === 'Active') devices.push({ id: r[ix('Command-Line Friendly ID')], name: r[ix('Name')] + ' (' + r[ix('Device Name')] + ')', def: !!r[ix('Default')], vol: Math.round(parseFloat(r[ix('Volume Percent')]) || 0), muted: r[ix('Muted')] === 'Yes' });
+      else if (r[ix('Type')] === 'Application' && r[ix('Direction')] === 'Render' && r[ix('Process Path')]) { const exe = path.win32.basename(r[ix('Process Path')]); if (/^electron\.exe$/i.test(exe) && /soundboard/i.test(r[ix('Process Path')])) continue; const act = r[ix('Device State')] === 'Active', row = { name: r[ix('Name')], exe, active: act, dev: r[ix('Device Name')], id: r[ix('Command-Line Friendly ID')], vol: Math.round(parseFloat(r[ix('Volume Percent')]) || 0), muted: r[ix('Muted')] === 'Yes' }; if (seen.has(exe.toLowerCase())) { const o = apps.find(x => x.exe.toLowerCase() === exe.toLowerCase()); if (act && !o.active) Object.assign(o, row); continue; } seen.add(exe.toLowerCase()); apps.push(row); } }
     return { apps, devices };
   };
   ipcMain.handle('as', async (_, m, a = {}) => {

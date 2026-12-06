@@ -154,7 +154,7 @@ $('editTog').onclick = () => { document.body.classList.toggle('edit'); $('editTo
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName)) eng.stopAll(); });
 // ---- PROne bridge: push live state to the local server, show pairing info ----
 let alertsList = [], teamsState = { state: 'disconnected', detail: '' }, pushT = null;
-const mixInfo = () => { const st = cfg ? cfg.settings : {}; return { muted: micMuted, mixOn: !!$('mix').checked, blocked: mixBlock || '', samplesToCall: !!eng.sendToMic, samplesToHp: soundsHeard(), micToHp: voiceHeard(), vmOn: st.vmOn !== false, hpOn: st.hpOn !== false, micName: optName($('micIn')), outName: optName($('micOut')), ret: retState(), apps: (window.apList || []).slice(0, 12) }; };
+const mixInfo = () => { const st = cfg ? cfg.settings : {}; return { muted: micMuted, mixOn: !!$('mix').checked, blocked: mixBlock || '', samplesToCall: !!eng.sendToMic, samplesToHp: soundsHeard(), micToHp: voiceHeard(), vmOn: st.vmOn !== false, hpOn: st.hpOn !== false, micName: optName($('micIn')), outName: optName($('micOut')), ret: retState(), apps: (window.apListData || []).slice(0, 12), nodes: gNodes(), arrows: gArrows() }; };
 let mixSig = ''; setInterval(() => { try { const g = JSON.stringify(mixInfo()); if (g !== mixSig) { mixSig = g; pushState(); } } catch {} }, 400);
 const pushState = () => { if (pushT) return; pushT = setTimeout(() => { pushT = null; window.api.bridgePush({ teams: teamsState, call: callState, alerts: alertsList.slice(0, 20), brief: briefState && { at: briefState.at, busy: !!briefState.busy, summarizing: !!briefState.summarizing, summary: briefState.summary || '', note: briefState.note || '', unread: (briefState.unread || []).slice(0, 10).map(u => ({ title: u.title, message: String(u.message).slice(0, 200), time: u.time })), meetings: briefState.meetings || null }, playing: [...eng.byKey.keys()], mix: mixInfo(), samples: cfg.sounds.map(s => ({ id: s.id, name: s.name, folder: s.folder || '', gain: s.gain ?? DEF_GAIN })) }); }, 100); };
 async function bridgeUi() { const i = await window.api.bridgeInfo(); $('brCode').textContent = i.token; $('brInfo').textContent = i.port ? 'port ' + i.port + ' · ' + i.clients + ' connected' : 'server not running (ports busy)'; $('brCopy').onclick = () => { navigator.clipboard.writeText('http://192.168.1.11/#/soundboard?sb=' + i.token); say('Link copied'); }; }
@@ -296,7 +296,6 @@ const NS = 'http://www.w3.org/2000/svg', WIRES = [
   { from: 'cSp', to: 'cVm', chk: 'spCall', t: .7, label: 'samples→call' },
   { from: 'cSp', to: 'cHp', chk: 'spHp', t: .7, label: 'samples→hp' },
   { from: 'cVm', to: 'cMon', chk: 'monOn', t: .5, loop: true, label: 'virtual mic→monitor' },
-  { from: 'cPc', to: 'cHp', chk: null, t: .4, label: 'PC audio→headphones (always)' },
   { from: 'cCa', to: 'cHp', chk: null, t: .5, label: 'call audio' }];
 let wSig = '';
 function drawWires() {
@@ -392,7 +391,7 @@ window.startLoop = async () => {
   if (loopAn) return;
   try {
     const st = await navigator.mediaDevices.getDisplayMedia({ audio: true, video: true }); st.getVideoTracks().forEach(t => { t.stop(); st.removeTrack(t); });
-    const c = new AudioContext(); const an = c.createAnalyser(); an.fftSize = 512; c.createMediaStreamSource(st).connect(an); loopAn = an;
+    const c = new AudioContext(); const an = c.createAnalyser(); an.fftSize = 512; c.createMediaStreamSource(st).connect(an); loopAn = an; window.loopStream = st; eng.setLoopToMic(st, !!cfg.settings.outCu);
   } catch (x) { say('Headset level unavailable: ' + x.message); }
 };
 setInterval(() => { sysLv = loopAn ? Math.min(1, Math.sqrt(eng.level(loopAn))) : 0; if ($('pAudio').hidden) return; $('pcM').style.width = sysLv * 100 + '%'; $('pcInfo').textContent = !loopAn ? 'level unavailable (click the Audio tab to retry)' : sysLv > 0.03 ? '● playing' : 'silent'; }, 100);
@@ -421,15 +420,106 @@ async function apRefresh() {
   $('apInfo').textContent = act.length ? '' : 'nothing playing (press ↻ after starting a sound)';
   for (const a of act) {
     const to = apTo(a), row = document.createElement('div'); row.className = 'at'; row.innerHTML = '<b style="flex:1 1 100%">' + (a.active ? '● ' : '○ ') + esc(a.name) + '</b>';
-    for (const [k, l] of [['me', '🎧 Me'], ['call', '📞 Call'], ['both', '📞+🎧 Both']]) { const b = document.createElement('button'); b.textContent = l; if (k === to) b.style.cssText = 'border-color:#16a34a;background:#14301b'; b.onclick = () => apSet(a.exe, k); row.append(b); }
-    if (to !== 'me' && CALLAPP.test(a.exe)) { const e = document.createElement('div'); e.className = 'warnline'; e.style.flex = '1 1 100%'; e.textContent = 'Call app sent to the call: it may hear itself (loop)'; row.append(e); }
+    for (const [k, l] of [['me', '🎧 Me'], ['call', '📤 Custom']]) { const b = document.createElement('button'); b.textContent = l; if ((k === to) || (k === 'call' && to === 'both')) b.className = 'sel'; b.onclick = () => apSet(a.exe, k); row.append(b); }
+    const mb = document.createElement('button'); mb.className = 'gm' + (a.muted ? ' on' : ''); mb.textContent = a.muted ? '🔇' : '🔊'; mb.onclick = () => appSetVol(a.exe, 'mute', !a.muted); row.append(mb);
+    const sl = document.createElement('input'); sl.type = 'range'; sl.min = 0; sl.max = 100; sl.value = a.vol; sl.oninput = () => appSetVol(a.exe, 'vol', +sl.value); row.append(sl);
+    if (to !== 'me' && CALLAPP.test(a.exe)) { const e = document.createElement('div'); e.className = 'warnline'; e.style.flex = '1 1 100%'; e.textContent = 'Call app sent to the custom output: it may hear itself (loop)'; row.append(e); }
     box.append(row);
   }
-  window.apList = act.map(a => ({ exe: a.exe, name: a.name, active: a.active, to: apTo(a) })); apBusy = false;
+  window.apListData = act.map(a => ({ exe: a.exe, name: a.name, active: a.active, to: apTo(a), vol: a.vol, muted: !!a.muted })); apBusy = false;
 }
 document.querySelectorAll('.ntab').forEach(b => b.addEventListener('click', () => { if (b.dataset.p === 'pAudio') setTimeout(apRefresh, 50); }));
 setTimeout(apRefresh, 1500);
 window.api.onApp && window.api.onApp((exe, to) => apSet(exe, to)); window.api.onAppsRefresh && window.api.onAppsRefresh(() => apRefresh());
+
+// ---- Mix graph (main Audio view): PC audio + soundboard -> my output -> default mic / custom output. Drives the same controls as the Advanced cards.
+const HEADSET = /head|casque|earphone|earbud|buds|airpods|hyperx|arctis|cloud/i;
+const outDev = () => apData.devices.find(d => d.def);
+const setOutCu = on => { cfg.settings.outCu = on; save(); eng.setLoopToMic(window.loopStream, on); if (on && !window.loopStream) say('My output copy needs the PC audio capture (see the PC audio card).'); };
+const ARW = {
+  sbOut: { from: 'gSb', to: 'gOut', fs: 'r', ts: 'l', get: () => $('spHp').checked, tog: () => $('spHp').click(), label: 'Soundboard → my output (hear the samples)' },
+  sbCu: { from: 'gSb', to: 'gCu', fs: 'r', ts: 'l', get: () => $('spCall').checked, tog: () => $('spCall').click(), label: 'Soundboard → custom output' },
+  micOut: { from: 'gMic', to: 'gOut', fs: 'l', ts: 'r', get: () => $('rcHp').checked, tog: () => $('rcHp').click(), label: 'My voice → my output (hear myself)' },
+  micCu: { from: 'gMic', to: 'gCu', fs: 'b', ts: 't', get: () => $('rcCall').checked, tog: () => $('rcCall').click(), label: 'My voice → custom output (call)' },
+  outCu: { from: 'gOut', to: 'gCu', fs: 'r', ts: 'l', get: () => !!cfg.settings.outCu, tog: () => setOutCu(!cfg.settings.outCu), label: 'My output → custom output (copy of everything I hear)' },
+};
+const PCOUT = { from: 'gPc', to: 'gOut', fs: 'r', ts: 'l', get: () => true, label: 'PC audio → my output (always)' };
+function gArrows() { const o = {}; for (const k in ARW) o[k] = !!ARW[k].get(); return o; }
+function gNodes() {
+  const s = cfg ? cfg.settings : {}, od = outDev() || {};
+  return { sb: { vol: Math.round(+$('vol').value * 100), mute: !!s.sbMute }, mic: { vol: Math.round((s.micVol ?? 1) * 100), mute: !!micMuted }, cu: { vol: Math.round((s.vmVol ?? 1) * 100), mute: s.vmOn === false, name: optName($('micOut')).slice(0, 60) }, out: { vol: od.vol ?? 0, mute: !!od.muted, name: (od.name || '').slice(0, 60) } };
+}
+function gWarns() {
+  const w = [], cu = optName($('micOut')), od = outDev(), on = k => ARW[k].get();
+  if (on('outCu') && isCable(cu)) w.push(['outCu', 'My output → custom output: the call hears everything you hear, including other people (echo / loop).']);
+  if (on('outCu') && routed.size) w.push(['outCu', 'Apps are also sent straight to the custom output: they would play twice.']);
+  if (on('outCu') && on('sbCu') && on('sbOut')) w.push(['sbCu', 'Soundboard reaches the custom output twice (directly and through my output).']);
+  if (on('micOut') && od && !HEADSET.test(od.name)) w.push(['micOut', 'Hearing your voice on an output that is not clearly a headset can feed back into the mic.']);
+  if (od && cu && od.name.includes('(' + cu.replace(/^.*\((.*)\)$/, '$1') + ')') && !/^default/i.test(cu) && cu !== '') w.push(['outCu', 'Custom output is the same device as my output.']);
+  return w;
+}
+let gSig = '';
+function drawG() {
+  const svg = $('gw'), box = $('mixg').getBoundingClientRect(); if (!box.width || $('pAudio').hidden || getComputedStyle(svg).display === 'none') return;
+  const warns = gWarns(), all = { pcOut: PCOUT, ...ARW }, rc = id => { const r = $(id).getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)].join(','); };
+  const sig = Math.round(box.width) + 'x' + Math.round(box.height) + Object.entries(all).map(([k, a]) => k + a.get() + rc(a.from) + rc(a.to)).join('|') + warns.map(x => x.join(':')).join('|');
+  if (sig === gSig) return; gSig = sig; svg.replaceChildren();
+  const pt = (id, side) => { const r = $(id).getBoundingClientRect(), x = r.left - box.left, y = r.top - box.top; return { l: [x, y + r.height / 2, -1, 0], r: [x + r.width, y + r.height / 2, 1, 0], t: [x + r.width / 2, y, 0, -1], b: [x + r.width / 2, y + r.height, 0, 1] }[side]; };
+  for (const [k, a] of Object.entries(all)) {
+    const A = pt(a.from, a.fs), B = pt(a.to, a.ts), d = 70, on = a.get(), bad = on && warns.some(x => x[0] === k);
+    const c1 = [A[0] + A[2] * d, A[1] + A[3] * d], c2 = [B[0] + B[2] * d, B[1] + B[3] * d], m = .5, u = 1 - m;
+    const px = u*u*u*A[0] + 3*u*u*m*c1[0] + 3*u*m*m*c2[0] + m*m*m*B[0], py = u*u*u*A[1] + 3*u*u*m*c1[1] + 3*u*m*m*c2[1] + m*m*m*B[1];
+    const p = document.createElementNS(NS, 'path'); p.setAttribute('d', `M${A[0]},${A[1]} C${c1[0]},${c1[1]} ${c2[0]},${c2[1]} ${B[0]},${B[1]}`); p.setAttribute('class', bad ? 'w-bad' : on ? 'w-on' : 'w-off'); svg.append(p);
+    const c = document.createElementNS(NS, 'circle'); c.setAttribute('cx', px); c.setAttribute('cy', py); c.setAttribute('r', 10); c.setAttribute('stroke', bad ? '#f59e0b' : on ? '#16a34a' : '#555'); svg.append(c);
+    const t = document.createElementNS(NS, 'text'); t.setAttribute('x', px); t.setAttribute('y', py); t.textContent = bad ? '!' : on ? '●' : '○'; svg.append(t);
+    const ti = document.createElementNS(NS, 'title'); ti.textContent = a.label + (k === 'pcOut' ? '' : on ? ': on (click to cut)' : ': off (click to connect)'); c.append(ti);
+    if (k !== 'pcOut') c.onclick = () => { a.tog(); gSig = ''; };
+  }
+  $('gWarn').replaceChildren(...warns.map(x => { const e = document.createElement('div'); e.className = 'warnline'; e.textContent = '⚠ ' + x[1]; return e; }));
+}
+setInterval(() => { try { drawG(); } catch {} }, 250);
+
+const deb = {}, debounce = (k, f, ms = 300) => { clearTimeout(deb[k]); deb[k] = setTimeout(f, ms); };
+const svvCall = async (m, a) => { try { await window.api.apps(m, a); } catch (x) { say('Volume: ' + x.message); } };
+function outSet(field, v) { const od = outDev(); if (od) od[field === 'vol' ? 'vol' : 'muted'] = v; debounce('out' + field, () => svvCall(field, { kind: 'out', v, on: v })); }
+function appSetVol(exe, field, v) { const a = apData.apps.find(x => x.exe === exe); if (a) a[field === 'vol' ? 'vol' : 'muted'] = v; debounce('app' + exe + field, () => svvCall(field, { kind: 'app', exe, v, on: v }), field === 'mute' ? 0 : 300); if (field === 'mute') setTimeout(() => apRefresh(), 400); }
+const fireInput = (el, v) => { el.value = v; el.dispatchEvent(new Event('input')); el.dispatchEvent(new Event('change')); };
+const sbMute = m => { cfg.settings.sbMute = m; save(); eng.setSbMute(m); };
+$('gSbVol').oninput = e => fireInput($('vol'), e.target.value);
+$('gSbMute').onclick = () => sbMute(!cfg.settings.sbMute);
+$('gMicVol').oninput = e => fireInput($('rcVol'), e.target.value);
+$('gMicMute').onclick = () => $('micMute').click();
+$('gCuVol').oninput = e => fireInput($('vmVol'), e.target.value);
+$('gCuMute').onclick = () => $('vmOn').click();
+$('gCuSel').onchange = e => { $('micOut').value = e.target.value; $('micOut').dispatchEvent(new Event('change')); };
+$('gOutVol').oninput = e => outSet('vol', +e.target.value);
+$('gOutMute').onclick = () => { const od = outDev(); outSet('mute', !(od && od.muted)); };
+setInterval(() => {
+  if (!cfg || !cfg.settings || $('pAudio').hidden) return; const s = cfg.settings, od = outDev(), act = document.activeElement;
+  const setv = (id, v) => { if (act !== $(id) && String($(id).value) !== String(v)) $(id).value = v; };
+  setv('gSbVol', $('vol').value); $('gSbVolT').textContent = Math.round($('vol').value * 100) + '%'; $('gSbMute').textContent = s.sbMute ? '🔇' : '🔊'; $('gSbMute').classList.toggle('on', !!s.sbMute);
+  $('gSbN').textContent = $('playing').textContent; $('gSbM').style.width = (s.sbMute ? 0 : Math.max(eng.level(eng.anMon), eng.level(eng.anMic)) * 100) + '%';
+  setv('gMicVol', s.micVol ?? 1); $('gMicVolT').textContent = Math.round((s.micVol ?? 1) * 100) + '%'; $('gMicMute').textContent = micMuted ? '🔇' : '🎤'; $('gMicMute').classList.toggle('on', !!micMuted);
+  $('gMicN').textContent = optName($('micIn')); $('gMicM').style.width = $('mIn').style.width;
+  setv('gCuVol', s.vmVol ?? 1); $('gCuVolT').textContent = Math.round((s.vmVol ?? 1) * 100) + '%'; $('gCuMute').textContent = s.vmOn === false ? '🔇' : '🔊'; $('gCuMute').classList.toggle('on', s.vmOn === false);
+  $('gCuM').style.width = (s.vmOn === false ? 0 : parseFloat($('mMic').style.width) || 0) + '%';
+  if ($('gCuSel').options.length !== $('micOut').options.length) { $('gCuSel').replaceChildren(...[...$('micOut').options].map(o => new Option(o.textContent, o.value))); }
+  if (act !== $('gCuSel')) $('gCuSel').value = $('micOut').value;
+  if (od) { setv('gOutVol', od.vol); $('gOutVolT').textContent = od.vol + '%'; $('gOutMute').textContent = od.muted ? '🔇' : '🔊'; $('gOutMute').classList.toggle('on', !!od.muted); $('gOutN').textContent = od.name; }
+  $('gOutM').style.width = sysLv * 100 + '%';
+}, 200);
+const gwait = setInterval(() => { if (cfg && cfg.settings) { clearInterval(gwait); eng.setSbMute(!!cfg.settings.sbMute); } }, 150);
+
+// Remote (phone) commands: same effects as touching the controls here.
+window.api.onMixSet && window.api.onMixSet(c => {
+  const v = c.value;
+  if (c.node === 'sb') c.field === 'vol' ? fireInput($('vol'), Math.min(1, v / 100)) : sbMute(v);
+  else if (c.node === 'mic') c.field === 'vol' ? fireInput($('rcVol'), v / 100) : (micMuted !== v && $('micMute').click());
+  else if (c.node === 'cu') c.field === 'vol' ? fireInput($('vmVol'), v / 100) : ((cfg.settings.vmOn === false) !== v && $('vmOn').click());
+  else if (c.node === 'out') outSet(c.field === 'vol' ? 'vol' : 'mute', c.field === 'vol' ? Math.min(100, v) : v);
+  else if (c.node === 'app') appSetVol(c.exe, c.field === 'vol' ? 'vol' : 'mute', c.field === 'vol' ? Math.min(100, v) : v);
+});
+window.api.onMixArrow && window.api.onMixArrow((id, on) => { const a = ARW[id]; if (a && a.get() !== on) a.tog(); });
 
 // ---- Assistant tab (local agent through opencode serve; voice goes through the router while this tab is open) ----
 const AS = (m, a) => window.api.as(m, a);

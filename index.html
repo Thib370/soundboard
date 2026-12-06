@@ -22,11 +22,18 @@
   <div class="node" id="nMon"><b>Headphones</b><span id="monName"></span><i class="bar"><u id="mMon"></u></i></div></div>
 </section>
 </div>
-<div id="pAudio" class="panel"><div id="aio"><svg id="wires"></svg>
+<div id="pAudio" class="panel"><div id="mixg">
+<svg id="gw"></svg>
+<div class="gcol"><div class="gn" id="gPc"><div class="gh"><b>🔊 Audio from PC <small>(browser, apps)</small></b></div><div class="as" id="pcInfo">…</div><i class="bar"><u id="pcM"></u></i><div class="gh2"><span id="apInfo">scanning…</span><span><button id="apRef" class="chg" title="Rescan apps">↻</button> <button id="apRst" class="chg" title="Send every routed app back to my output">reset</button></span></div><div id="apList"></div></div>
+ <div class="gn" id="gSb"><div class="gh"><b>🎵 Soundboard</b></div><div class="as" id="gSbN">idle</div><i class="bar"><u id="gSbM"></u></i><div class="gc"><button class="gm" id="gSbMute">🔊</button><input type="range" id="gSbVol" min="0" max="1" step="0.01"><em id="gSbVolT"></em></div></div></div>
+<div class="gcol mid"><div class="gn" id="gOut"><div class="gh"><b>🎧 My audio output</b></div><div class="as" id="gOutN">default output</div><i class="bar"><u id="gOutM"></u></i><div class="gc"><button class="gm" id="gOutMute">🔊</button><input type="range" id="gOutVol" min="0" max="100" step="1"><em id="gOutVolT"></em></div></div></div>
+<div class="gcol"><div class="gn" id="gMic"><div class="gh"><b>🎤 Default mic</b></div><div class="as" id="gMicN"></div><i class="bar"><u id="gMicM"></u></i><div class="gc"><button class="gm" id="gMicMute">🎤</button><input type="range" id="gMicVol" min="0" max="1.5" step="0.01"><em id="gMicVolT"></em></div></div>
+ <div class="gn" id="gCu"><div class="gh"><b>📤 Custom output</b></div><div class="as"><select id="gCuSel"></select></div><i class="bar"><u id="gCuM"></u></i><div class="gc"><button class="gm" id="gCuMute">🔊</button><input type="range" id="gCuVol" min="0" max="1.5" step="0.01"><em id="gCuVolT"></em></div></div></div>
+</div>
+<div id="gWarn"></div>
+<details id="adv"><summary>Advanced (old cards)</summary><div id="aio"><svg id="wires"></svg>
 <div class="acol"><h3>Inputs</h3>
- <div class="acard" id="cPc"><div class="ah"><b>🔊 PC audio <small>(everything playing)</small></b></div><div class="as" id="pcInfo">…</div><i class="bar"><u id="pcM"></u></i><div class="as">What the PC plays on its default output.</div></div>
-  <div class="acard" id="cAp"><div class="ah"><b>🪟 Apps playing</b><span><button id="apRef" class="chg" title="Rescan apps">↻</button> <button id="apRst" class="chg" title="Send every routed app back to your headphones">reset</button></span></div><div class="as" id="apInfo">scanning…</div><div id="apList"></div></div>
-  <div class="acard" id="cRc"><div class="ah"><b>🎤 Real mic</b><label class="sw"><input type="checkbox" id="rcOn"><span class="knob"></span></label></div><div class="as" id="rcName"></div><i class="bar"><u id="rcM"></u></i>
+ <div class="acard" id="cRc"><div class="ah"><b>🎤 Real mic</b><label class="sw"><input type="checkbox" id="rcOn"><span class="knob"></span></label></div><div class="as" id="rcName"></div><i class="bar"><u id="rcM"></u></i>
   <div class="at"><label><input type="checkbox" id="rcCall"> → call</label><label><input type="checkbox" id="rcHp"> → headphones</label><label class="vl">vol <input type="range" id="rcVol" min="0" max="1.5" step="0.01" value="1"><em id="rcVolT">100%</em></label><button id="rcMute">🎤 live</button><button class="chg" data-pick="pkIn">change</button></div><div class="pick" id="pkIn" hidden></div><div class="warnline" id="rcWarn" hidden></div></div>
  <div class="acard" id="cSp"><div class="ah"><b>🔊 Samples</b><label class="sw"><input type="checkbox" id="spOn"><span class="knob"></span></label></div><div class="as" id="spName">idle</div>
   <div class="at"><label><input type="checkbox" id="spCall"> → call</label><label><input type="checkbox" id="spHp"> → headphones</label><label class="vl">vol <span id="volSlot"></span></label></div></div>
@@ -41,7 +48,7 @@
   <div class="at"><label class="vl">vol <input type="range" id="hpVol" min="0" max="1.5" step="0.01" value="1"><em id="hpVolT">100%</em></label><button class="chg" data-pick="pkHp">change</button></div><div class="pick" id="pkHp" hidden></div></div>
 <div class="acard off" id="cMon"><div class="ah"><b>🔎 Call monitor <small>(what they hear)</small></b><label class="sw"><input type="checkbox" id="monOn"><span class="knob"></span></label></div><div class="as" id="monName2"></div><div class="as need" id="monWarn"></div><i class="bar"><u id="monM"></u></i>
   <div class="at"><label class="vl">vol <input type="range" id="monVol" min="0" max="1.5" step="0.01" value="1"><em id="monVolT">100%</em></label><button class="chg" data-pick="pkMon">change</button></div><div class="pick" id="pkMon" hidden><select id="monSel"></select></div></div>
-</div></div></div>
+</div></div></div></details></div>
 <div id="pSounds" class="panel" hidden><div class="row"><button id="editTog" title="Show boost / move / rename / remove on each sound">✎ Edit</button></div><section class="row" id="tabs"></section>
 <div id="grid"></div>
 <div id="gridEnd"></div>
