@@ -133,6 +133,27 @@ app.whenReady().then(() => {
     }
     throw new Error('unknown');
   });
+  // Apps playing sound + per-app output routing (NirSoft SoundVolumeView, sha256-checked).
+  const SVV = path.join(__dirname, 'tools', 'SoundVolumeView.exe'), SVV_SHA = 'b5af5bd60f7a29af8cb4d8a566382b90f0fe07cac97228d218cb913f3382d647';
+  const svv = args => new Promise((res, rej) => { if (require('crypto').createHash('sha256').update(fs.readFileSync(SVV)).digest('hex') !== SVV_SHA) return rej(new Error('SoundVolumeView hash mismatch')); require('child_process').execFile(SVV, args, { windowsHide: true, timeout: 8000 }, e => e ? rej(e) : res()); });
+  const csv = t => { const rows = []; let r = [], f = '', q = false; for (let i = 0; i < t.length; i++) { const c = t[i]; if (q) { if (c === '"') { if (t[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; } else if (c === '"') q = true; else if (c === ',') { r.push(f); f = ''; } else if (c === '\n') { r.push(f.replace(/\r$/, '')); rows.push(r); r = []; f = ''; } else f += c; } if (f || r.length) { r.push(f); rows.push(r); } return rows; };
+  ipcMain.handle('apps', async (_, m, a = {}) => {
+    if (process.platform !== 'win32') return { apps: [], devices: [] };
+    if (m === 'route') {
+      if (!/^[\w .()\-]{1,80}\.exe$/i.test(a.exe || '')) throw new Error('bad app');
+      const { devices } = await ipcMain._apps(); const d = devices.find(x => x.id === a.dev); if (!d) throw new Error('unknown device');
+      await svv(['/SetAppDefault', d.id, 'all', a.exe]); return true;
+    }
+    return ipcMain._apps();
+  });
+  ipcMain._apps = async () => {
+    const f = path.join(app.getPath('temp'), 'svv-' + process.pid + '.csv'); await svv(['/scomma', f]);
+    const rows = csv(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '')); fs.unlink(f, () => {}); const h = rows[0], ix = n => h.indexOf(n), seen = new Set(), apps = [], devices = [];
+    for (const r of rows.slice(1)) { if (r.length < h.length) continue;
+      if (r[ix('Type')] === 'Device' && r[ix('Direction')] === 'Render' && r[ix('Device State')] === 'Active') devices.push({ id: r[ix('Command-Line Friendly ID')], name: r[ix('Name')] + ' (' + r[ix('Device Name')] + ')', def: !!r[ix('Default')] });
+      else if (r[ix('Type')] === 'Application' && r[ix('Direction')] === 'Render' && r[ix('Process Path')]) { const exe = path.win32.basename(r[ix('Process Path')]); if (/^electron\.exe$/i.test(exe) && /soundboard/i.test(r[ix('Process Path')])) continue; if (seen.has(exe.toLowerCase())) { if (r[ix('Device State')] === 'Active') apps.find(x => x.exe.toLowerCase() === exe.toLowerCase()).active = true; continue; } seen.add(exe.toLowerCase()); apps.push({ name: r[ix('Name')], exe, active: r[ix('Device State')] === 'Active', dev: r[ix('Device Name')] }); } }
+    return { apps, devices };
+  };
   ipcMain.handle('as', async (_, m, a = {}) => {
     switch (m) {
       case 'active': assistant.tabActive = !!a.on; return true;

@@ -382,6 +382,34 @@ const retState = () => { const s = cfg ? cfg.settings : {}, o = { cVm: !!s.monOn
 // Phone / bridge toggles a return: same code path as clicking the switch on the PC.
 window.api.onRet && window.api.onRet((id, on) => { const el = id === 'cVm' ? $('monOn') : $('rt_' + id + '_on'); if (!el || el.disabled) return; el.checked = !!on; el.onchange({ target: el }); });
 
+// Apps playing: route an app's sound to the virtual mic (call hears it), headphones or any output. Warn-only.
+const CALLAPP = /teams|discord|zoom|skype|slack|webex|brave|chrome|msedge|firefox/i, routed = new Map();
+let apData = { apps: [], devices: [] }, apBusy = false, apSig = '';
+const apRoute = async (exe, dev) => { try { await window.api.apps('route', { exe, dev }); routed.set(exe, dev); } catch (x) { say('App route: ' + x.message); } apRefresh(true); };
+$('apRst').onclick = async () => { const d = apData.devices.find(x => x.def); if (!d) return; for (const exe of [...routed.keys()]) await apRoute(exe, d.id); routed.clear(); };
+async function apRefresh(force) {
+  if (apBusy || $('pAudio').hidden) return; apBusy = true;
+  try { apData = await window.api.apps('list'); } catch (x) { $('apInfo').textContent = 'unavailable: ' + x.message; apBusy = false; return; }
+  const vm = optName($('micOut')), act = apData.apps.filter(a => a.active), list = (apData.apps.length > 8 ? act : apData.apps).slice(0, 12);
+  const sig = JSON.stringify(list.map(a => [a.exe, a.active, a.dev, routed.get(a.exe)])) + $('rt_cHp_on').checked; if (sig === apSig && !force) { apBusy = false; return; } apSig = sig;
+  $('apInfo').textContent = act.length ? act.length + ' playing now' : 'nothing playing'; const box = $('apList'); box.replaceChildren();
+  for (const a of list) {
+    const row = document.createElement('div'); row.className = 'at'; row.style.opacity = a.active ? 1 : .55;
+    const sel = document.createElement('select'); sel.style.cssText = 'flex:1 1 55%;min-width:0'; for (const d of apData.devices) sel.add(new Option(d.name, d.id));
+    const cur = apData.devices.find(d => d.name.includes('(' + a.dev + ')')); if (cur) sel.value = cur.id;
+    sel.onchange = () => apRoute(a.exe, sel.value);
+    const curName = cur ? cur.name : a.dev, w = [], toVm = isCable(curName) && curName.includes(vm.replace(/ \(.*$/, ''));
+    if (toVm && CALLAPP.test(a.exe)) w.push('call app on the virtual mic: the call may hear itself / loop');
+    if (toVm && $('monOn').checked) w.push('Call monitor is on: possible loop');
+    if (isCable(curName) && !toVm) w.push('cable output: check where it goes');
+    row.innerHTML = '<b style="flex:1 1 100%">' + (a.active ? '● ' : '○ ') + esc(a.name) + ' <small>' + esc(a.exe) + '</small></b>'; row.append(sel);
+    if (w.length) { const e = document.createElement('div'); e.className = 'warnline'; e.style.flex = '1 1 100%'; e.textContent = w.join(' · '); row.append(e); }
+    box.append(row);
+  }
+  apBusy = false;
+}
+setInterval(() => apRefresh(false).catch(() => { apBusy = false; }), 2000);
+
 // ---- Assistant tab (local agent through opencode serve; voice goes through the router while this tab is open) ----
 const AS = (m, a) => window.api.as(m, a);
 let asSid = null, asBusy = false, asLast = '';
