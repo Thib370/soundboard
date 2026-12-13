@@ -2,7 +2,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
 <link rel="stylesheet" href="style.css"></head><body><main>
 <header id="bar"><div id="air" class="off"><label class="tog"><input type="checkbox" id="send"><span id="airTxt">MIC OFF</span></label><span id="airSub">Sounds stay in your headphones</span></div><p id="msg" class="msg"></p></header>
-<nav id="nav" class="row"><button class="ntab on" data-p="pAudio">Audio</button><button class="ntab" data-p="pTeams">Teams</button><button class="ntab" data-p="pVoice">Voice</button><button class="ntab" data-p="pAssistant">Assistant</button><button class="ntab" data-p="pTrain">Training</button><button class="ntab" data-p="pSettings">Settings</button><button id="stop" title="Esc">■ STOP</button></nav>
+<nav id="nav" class="row"><button class="ntab on" data-p="pAudio">Audio</button><button class="ntab" data-p="pTeams">Teams</button><button class="ntab" data-p="pAssistant">Assistant</button><button class="ntab" data-p="pVoice">Voice</button><button class="ntab" data-p="pTrain">Training</button><button class="ntab" data-p="pSettings">Library &amp; links</button><button id="stop" title="Esc">■ STOP</button></nav>
 <div id="legacy" hidden><div class="row"> <label title="What you hear in your headphones. Independent of what the call receives. Use headphones, not speakers, when your voice is included.">Monitor <select id="monMode"><option value="off">Off</option><option value="sounds">Sounds only</option><option value="both">Sounds + my voice</option><option value="voice">My voice only</option></select></label>
  <label><input type="checkbox" id="mix"> Mix my real mic</label>
  <button id="micMute" title="Mute your real mic towards the call (virtual mic). Sounds keep playing.">🎤 Mic: live</button> <label title="Also mute your voice in your own headphones"><input type="checkbox" id="muteHp"> headphones too</label>
@@ -49,7 +49,7 @@
  <div class="card"><h3>Alerts <button id="aClear" class="mini">clear</button></h3><div id="tLog" class="alerts"><span class="hint">No alerts. Messages addressed to you show here.</span></div></div>
  <div class="card"><h3>Current call</h3><div id="callInfo" class="hint">Not in a call.</div><div id="callMuted" class="warnline" hidden>Your Teams mic is muted: others won't hear the sample.</div><div id="callPad"></div></div>
 </section>
-<details id="teams" open><summary>Advanced Teams settings</summary>
+<details id="teams"><summary>Advanced Teams settings</summary>
  <div class="row"><button id="tLaunch">Launch Chrome for Teams</button><button id="tConn">Connect</button><label><input type="checkbox" id="tListen"> Listen for mentions</label><label><input type="checkbox" id="tSelf" checked> Ignore my own name</label><label title="Open the browser and read Teams when this app starts"><input type="checkbox" id="tAuto"> Connect Teams at app start (default: on demand)</label></div>
  <div class="row"><label title="Optional. Sets PLAYWRIGHT_MCP_EXTENSION_TOKEN for the plugin so the browser extension connects without asking. Stored only in this PC's config.json.">Plugin token <input id="tToken" type="password" size="22" placeholder="optional"></label></div>
  <div class="row"><label>Aliases <input id="tAlias" size="28" value="Thib, Thibault, Thibu"></label><label>My Teams name <input id="tMe" size="16" placeholder="Thibault Havard"></label></div>
@@ -78,20 +78,22 @@
  <p class="hint">Read each sentence naturally, as you would speak to the assistant. About 60 sentences ≈ 10 minutes; the more, the better the scores. Use the mic you use for calls.</p>
 </div>
 <div id="pSettings" class="panel" hidden>
-
+<h3 class="hint">Add sounds</h3>
 
 <section class="row">
  <button id="add">+ Add files</button>
  <input id="url" placeholder="YouTube / web URL" size="40"><button id="imp">Import</button>
  <button id="upd">Update yt-dlp</button>
 </section>
+<h3 class="hint">Folders &amp; view</h3>
 <section class="row">
  <input id="folderName" placeholder="Folder name" size="18"><button id="fAdd">+ Folder</button><button id="fRen">Rename folder</button><button id="fDel">Delete folder</button>
  <button id="view">List view</button>
 </section>
-<details id="bridgeBox"><summary>PROne website link</summary>
+<h3 class="hint">Remote control</h3>
+<details id="bridgeBox" open><summary>PROne website link &amp; BRemote phone app</summary>
  <div class="row"><span>Pairing code: <b id="brCode">…</b></span><button id="brCopy">Copy link</button><button id="brRot">New code</button><span id="brInfo" class="hint"></span></div>
  <div class="row"><input id="brOrigin" size="28" placeholder="Allow another site, e.g. http://100.1.2.3"><button id="brAllow">Allow</button></div>
- <p class="hint">Open the link in your browser: the PROne Soundboard page then mirrors this app (Teams state, alerts, your samples) and plays through it. Only this PC can connect.</p></details>
+ <p class="hint">Open the link in your browser: the PROne Soundboard page then mirrors this app (Teams state, alerts, your samples) and plays through it. Only this PC can connect. The BRemote receiver on this PC reads the same token file and lets the BRemote phone app play samples, stop, mute the mic and set volumes.</p></details>
 </div>
 </main><script type="module" src="renderer.js"></script></body></html>
