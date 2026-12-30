@@ -99,3 +99,4 @@ body:not(.edit) .snd .gain,body:not(.edit) .snd .del,body:not(.edit) .snd .move{
 
 body{padding-top:34px}#ptabs{position:fixed;top:0;left:0;right:0;height:34px;box-sizing:border-box;z-index:60;display:flex;gap:.3rem;align-items:center;padding:0 .5rem;background:#101014;border-bottom:1px solid #2a2a30}#ptabs button{padding:.15rem .7rem;min-height:0}#ptabs button.on{background:#2563eb;border-color:#3b82f6}#ptabs #tabPad{margin-left:auto}#ptabs #tabStop{background:#b91c1c;border-color:#ef4444;font-weight:800}#prCtl{display:flex;gap:.3rem;align-items:center}#prCtl[hidden]{display:none}#prSt{color:#9ca3af;font-size:.8rem}
 #prEdit{display:flex;gap:.3rem;align-items:center;font-size:.8rem}#prEdit[hidden]{display:none}#prUrls{font-size:.8rem}
+#ptabs{overflow:hidden;white-space:nowrap}#ptabs button{white-space:nowrap}#prSt{overflow:hidden;text-overflow:ellipsis;max-width:9rem}

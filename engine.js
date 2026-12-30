@@ -60,19 +60,15 @@ export class Engine {
   stopAll() { [...this.active].forEach(s => { try { s.stop(); } catch {} }); this.stopProne(); }
   /** PROne page audio (PCM chunks from the embedded view): scheduled gaplessly into the same paths as samples, so Send to mic / Monitor / volume / mute apply. */
   pushProne(sr, l, r) {
-    const t = this.pn ||= {}; this.pnSrc ||= new Set();
+    this.pnNodes ||= new Map();
     for (const [ctx, gain, on, k] of [[this.micCtx, this.micGain, this.sendToMic, 'mic'], [this.monCtx, this.monGain, this.monitor && !this.callMon, 'mon']]) {
       if (!on) continue; if (ctx.state === 'suspended') ctx.resume();
-      const b = ctx.createBuffer(2, l.length, sr); b.copyToChannel(l, 0); b.copyToChannel(r, 1);
-      const s = ctx.createBufferSource(); s.buffer = b; s.connect(gain);
-      const lead = this.pnLead ||= { mic: 0.3, mon: 0.3 }; let at = t[k] || 0, now = ctx.currentTime;
-      if (at < now + 0.01) { if (at > 0 && now - at < 0.25) lead[k] = Math.min(1, lead[k] * 1.4); at = now + lead[k]; } // underrun: rebuffer, with a bigger cushion next time
-      else if (at - now > lead[k] + 0.5) continue; // source clock faster than the output: drop a chunk instead of drifting into latency
-      s.start(at); t[k] = at + b.duration;
-      this.pnSrc.add(s); s.onended = () => this.pnSrc.delete(s);
+      let n = this.pnNodes.get(k);
+      if (!n) { this.pnNodes.set(k, n = 'loading'); ctx.audioWorklet.addModule('prone-worklet.js').then(() => { const w = new AudioWorkletNode(ctx, 'prone-pcm', { outputChannelCount: [2] }); w.connect(gain); w.port.onmessage = e => (e.data.under || e.data.drop) && console.warn('prone audio 10s (' + k + '): ' + JSON.stringify(e.data)); this.pnNodes.set(k, w); }).catch(e => { console.warn('prone worklet failed: ' + e.message); this.pnNodes.delete(k); }); }
+      if (n && n !== 'loading') n.port.postMessage({ sr, l, r });
     }
   }
-  stopProne() { (this.pnSrc || []).forEach(s => { try { s.stop(); } catch {} }); this.pnSrc?.clear(); this.pn = {}; this.pnLead = { mic: 0.3, mon: 0.3 }; window.api?.prone('stopAudio').catch(() => {}); }
+  stopProne() { this.pnNodes?.forEach(n => n !== 'loading' && n.port.postMessage({ stop: true })); window.api?.prone('stopAudio').catch(() => {}); }
   /** Mute the real mic independently on the virtual-mic path (what the call hears) and/or the headphone sidetone. Samples are unaffected. */
   setMicMute(toCall, toHeadphones) { this.micMuted = !!toCall; this.monMuted = !!toHeadphones; const f = (g, c, v) => g && g.gain.setTargetAtTime(v, c.currentTime, 0.01); f(this.micMuteG, this.micCtx, toCall ? 0 : (this.vMic ?? 1)); f(this.monMuteG, this.monCtx, (toHeadphones || this.callMon) ? 0 : (this.vMic ?? 1)); }
   // Real mic: `mix` sends it to the virtual mic; `hear` plays it in the headphones (sidetone). Independent toggles, one shared stream.
