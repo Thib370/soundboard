@@ -3,6 +3,7 @@ const fs = require('fs'), path = require('path'), { spawn } = require('child_pro
 const { TeamsConnector: Teams } = require('./connectors/teams.js');
 const voice = require('./voice.js'), { createRouter } = require('./router.js');
 const { startBridge } = require('./bridge.js');
+const { setupProne } = require('./prone.js'), { setupPads } = require('./pads.js');
 let bridge = null;
 let win, popup = null, popupTimer = null, lastPopup = 0; const data = () => app.getPath('userData');
 const cfgFile = () => path.join(data(), 'config.json'), soundsDir = () => path.join(data(), 'sounds'), exe = process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp', ytdlp = () => path.join(data(), exe);
@@ -199,6 +200,9 @@ app.whenReady().then(() => {
   win.webContents.on('console-message', (_e, level, msg, line, src) => { if (level >= 2) jlog('renderer error: ' + msg + ' (' + String(src).split('/').pop() + ':' + line + ')'); });
   // Headset level: capture what the default output plays (loopback) so the Headphones bar shows real activity.
   session.defaultSession.setDisplayMediaRequestHandler((_req, cb) => { desktopCapturer.getSources({ types: ['screen'] }).then(s => cb({ video: s[0], audio: 'loopback' }), () => cb({})); });
+  setupProne({ getWin: () => win, load, saveCfg, bridge: () => bridge, send });
+  const pads = setupPads({ getWin: () => win, load, saveCfg, send }); win.on('closed', () => app.quit());
+  ipcMain.handle('pad-new', () => { pads.open(load().settings.folder || '*'); return true; });
   win.loadFile('index.html');
   win.webContents.on('did-finish-load', () => setTimeout(() => win.webContents.executeJavaScript('window.startLoop && window.startLoop()', true).catch(() => {}), 1500));
   ipcMain.on('bridge-levels', (_, o) => bridge && bridge.pushLevels(o));

@@ -153,6 +153,22 @@ function callCard() {
   (list.length ? list : cfg.sounds).slice(0, 12).forEach(s => { const b = document.createElement('button'); b.className = 'play'; b.textContent = s.name; b.dataset.id = s.id; if (eng.isPlaying(s.id)) b.classList.add('on'); b.onclick = () => eng.play(s.id); pad.append(b); });
 }
 window.api.onTeamsCall(c => { callState = c; callCard(); pushState(); });
+// ---- PROne tab ----
+{
+  const tabs = { sb: $('tabSb'), prone: $('tabPr') }; let ps = null;
+  const draw = d => { ps = d; tabs.sb.classList.toggle('on', d.tab === 'sb'); tabs.prone.classList.toggle('on', d.tab === 'prone'); $('prCtl').hidden = d.tab !== 'prone';
+    const sel = $('prUrl'); sel.replaceChildren(); d.urls.forEach(u => sel.add(new Option(u.replace(/^https?:\/\//, ''), u))); sel.value = d.url || d.active || d.urls[0];
+    $('prSt').textContent = d.state === 'up' ? '● ' + (d.route ? 'audio → soundboard' : 'audio direct') : d.state === 'connecting' ? '… connecting' : d.state === 'down' ? '✕ unreachable' : ''; };
+  tabs.sb.onclick = () => window.api.prone('tab', { tab: 'sb' }); tabs.prone.onclick = () => window.api.prone('tab', { tab: 'prone' });
+  $('prReload').onclick = () => window.api.prone('reload'); $('prUrl').onchange = e => window.api.prone('use', { url: e.target.value }).catch(x => say(x.message));
+  $('prCfg').onclick = () => { $('prUrls').value = ps.urls.join(', '); $('prRoute').checked = ps.route; $('prEdit').hidden = !$('prEdit').hidden; };
+  $('prSave').onclick = async () => { await window.api.prone('set', { urls: $('prUrls').value.split(/[\s,]+/).filter(Boolean), route: $('prRoute').checked }); $('prEdit').hidden = true; window.api.prone('reload'); };
+  $('tabPad').onclick = () => window.api.padNew(); $('prDetach').onclick = () => window.api.prone('detach');
+  $('tabStop').onclick = () => eng.stopAll();
+  window.api.onProneState(draw); window.api.onProneTab(t => window.api.prone('tab', { tab: t })); window.api.onPronePcm(d => eng.pushProne(d.sr, d.l, d.r));
+  window.api.prone('state').then(draw);
+  document.addEventListener('keydown', e => { if (e.ctrlKey && (e.key === '1' || e.key === '2')) { e.preventDefault(); window.api.prone('tab', { tab: e.key === '1' ? 'sb' : 'prone' }); } });
+}
 window.api.onPlay(id => eng.play(id)); window.api.onStop(() => eng.stopAll());
 init().catch(e => say('Startup error: ' + e.message));
 

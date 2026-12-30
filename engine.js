@@ -57,7 +57,22 @@ export class Engine {
   // Per-sound boost (1 = normal, up to 4); applies live to a playing sound. A limiter on the mic path avoids clipping.
   setGain(key, v) { this.gains.set(key, v); (this.byKey.get(key) || []).forEach(s => s._g && (s._g.gain.value = v)); }
   stop(key) { (this.byKey.get(key) || []).forEach(s => { try { s.stop(); } catch {} }); }
-  stopAll() { [...this.active].forEach(s => { try { s.stop(); } catch {} }); }
+  stopAll() { [...this.active].forEach(s => { try { s.stop(); } catch {} }); this.stopProne(); }
+  /** PROne page audio (PCM chunks from the embedded view): scheduled gaplessly into the same paths as samples, so Send to mic / Monitor / volume / mute apply. */
+  pushProne(sr, l, r) {
+    const t = this.pn ||= {}; this.pnSrc ||= new Set();
+    for (const [ctx, gain, on, k] of [[this.micCtx, this.micGain, this.sendToMic, 'mic'], [this.monCtx, this.monGain, this.monitor && !this.callMon, 'mon']]) {
+      if (!on) continue; if (ctx.state === 'suspended') ctx.resume();
+      const b = ctx.createBuffer(2, l.length, sr); b.copyToChannel(l, 0); b.copyToChannel(r, 1);
+      const s = ctx.createBufferSource(); s.buffer = b; s.connect(gain);
+      const lead = this.pnLead ||= { mic: 0.3, mon: 0.3 }; let at = t[k] || 0, now = ctx.currentTime;
+      if (at < now + 0.01) { if (at > 0 && now - at < 0.25) lead[k] = Math.min(1, lead[k] * 1.4); at = now + lead[k]; } // underrun: rebuffer, with a bigger cushion next time
+      else if (at - now > lead[k] + 0.5) continue; // source clock faster than the output: drop a chunk instead of drifting into latency
+      s.start(at); t[k] = at + b.duration;
+      this.pnSrc.add(s); s.onended = () => this.pnSrc.delete(s);
+    }
+  }
+  stopProne() { (this.pnSrc || []).forEach(s => { try { s.stop(); } catch {} }); this.pnSrc?.clear(); this.pn = {}; this.pnLead = { mic: 0.3, mon: 0.3 }; window.api?.prone('stopAudio').catch(() => {}); }
   /** Mute the real mic independently on the virtual-mic path (what the call hears) and/or the headphone sidetone. Samples are unaffected. */
   setMicMute(toCall, toHeadphones) { this.micMuted = !!toCall; this.monMuted = !!toHeadphones; const f = (g, c, v) => g && g.gain.setTargetAtTime(v, c.currentTime, 0.01); f(this.micMuteG, this.micCtx, toCall ? 0 : (this.vMic ?? 1)); f(this.monMuteG, this.monCtx, (toHeadphones || this.callMon) ? 0 : (this.vMic ?? 1)); }
   // Real mic: `mix` sends it to the virtual mic; `hear` plays it in the headphones (sidetone). Independent toggles, one shared stream.
