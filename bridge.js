@@ -1,6 +1,8 @@
 // Local bridge (127.0.0.1 only): lets the PROne web page mirror the app state and trigger samples. No file/command access.
 const http = require('http'), crypto = require('crypto'), { WebSocketServer } = require('ws');
 const DEFAULT_ORIGINS = ['http://192.168.1.11', 'http://localhost:4200', 'http://127.0.0.1:4200'];
+// DNS-rebinding guard: the Host header must be the loopback address the app listens on (a rebinding domain keeps its own Host).
+const hostOk = h => /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i.test(String(h || ''));
 const A = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 const newToken = () => { const b = crypto.randomBytes(8); let s = ''; for (let i = 0; i < 8; i++) s += A[b[i] % 32]; return s.slice(0, 4) + '-' + s.slice(4); };
 function startBridge({ getCfg, saveCfg, validId, onCommand, ports = [8790, 8791, 8792] }) {
@@ -9,12 +11,14 @@ function startBridge({ getCfg, saveCfg, validId, onCommand, ports = [8790, 8791,
   const origins = () => [...DEFAULT_ORIGINS, ...(cfg().bridge.origins || [])];
   // /health is readable from any origin (it only says "an app is running" and whether THIS origin is allowed), so pages on other addresses stay silent instead of logging CORS errors.
   const server = http.createServer((req, res) => {
+    if (!hostOk(req.headers.host)) { res.writeHead(403); return res.end(); }
     const o = req.headers.origin; res.setHeader('Access-Control-Allow-Origin', '*'); res.setHeader('Access-Control-Allow-Private-Network', 'true'); res.setHeader('Access-Control-Allow-Headers', 'content-type');
     if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
     if (req.url === '/health') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ app: 'soundboard-mic', proto: 1, allowed: !!o && origins().includes(o) })); }
     res.writeHead(404); res.end(); });
   const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
   server.on('upgrade', (req, sock, head) => {
+    if (!hostOk(req.headers.host)) { sock.destroy(); return; }
     const ra = req.socket.remoteAddress; if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(ra) || clients.size >= 8 || Date.now() < lockUntil || !origins().includes(req.headers.origin || '')) { sock.write('HTTP/1.1 403 Forbidden\r\n\r\n'); return sock.destroy(); }
     wss.handleUpgrade(req, sock, head, ws => onConn(ws));
   });
