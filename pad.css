@@ -3,3 +3,5 @@ header{position:sticky;top:0;display:flex;gap:.3rem;padding:.3rem;background:#10
 select{flex:1;min-width:0;background:#222;color:#eee;border:1px solid #444;border-radius:4px}
 button{background:#2a2a30;color:#eee;border:1px solid #444;border-radius:6px;padding:.35rem .6rem;cursor:pointer}button:hover{border-color:#4f46e5}
 #x{background:#b91c1c;border-color:#ef4444}#g{display:flex;flex-wrap:wrap;gap:.3rem;padding:.4rem}#g button{flex:1 1 90px;min-height:2.2rem;background:#16a34a;border-color:#22c55e}
+header{-webkit-app-region:drag;z-index:5}header select,header button{-webkit-app-region:no-drag}#drag{cursor:move;color:#6b7280;padding:0 .2rem;align-self:center}#c:hover{background:#b91c1c}
+body{overflow:hidden}#g{height:calc(100vh - 40px);overflow:auto;box-sizing:border-box}

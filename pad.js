@@ -7,3 +7,4 @@ const draw = x => {
 $('f').onchange = e => { window.pad.folder(e.target.value); sig = ''; window.pad.data().then(draw); };
 $('x').onclick = () => window.pad.stop();
 const tick = () => window.pad.data().then(draw).catch(() => {}); tick(); setInterval(tick, 2000);
+$('m').onclick = () => window.pad.collapse(); $('c').onclick = () => window.pad.close();
