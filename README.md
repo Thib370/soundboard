@@ -1,4 +1,4 @@
-# Soundboard Mic
+# DAMY (formerly Soundboard Mic)
 
 Windows soundboard (Electron) that plays sounds into a **virtual microphone**, so Discord / Teams / any call app hears them. Plays local files or audio downloaded from YouTube / web URLs.
 

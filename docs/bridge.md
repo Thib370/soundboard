@@ -1,4 +1,4 @@
-# Soundboard Mic bridge (contract)
+# DAMY bridge (contract)
 Loopback only (`127.0.0.1:8790`, falls back to 8791/8792), WebSocket, max 8 clients, 3 bad tokens = lockout.
 Origin must be allowed (defaults: NAS `http://192.168.1.11`, `http://localhost:4200`, `http://127.0.0.1:4200`, plus `bridge.json` origins).
 Token: `%APPDATA%\soundboard-mic\bridge.json` -> `{token}`. First message: `{t:"auth",token}`; then `ready`, then `state` pushes `{t:"state",seq,ts,data}`.

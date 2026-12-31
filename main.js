@@ -4,6 +4,7 @@ const { TeamsConnector: Teams } = require('./connectors/teams.js');
 const voice = require('./voice.js'), { createRouter } = require('./router.js');
 const { startBridge } = require('./bridge.js');
 const { setupProne } = require('./prone.js'), { setupPads } = require('./pads.js');
+app.setAppUserModelId('DAMY');
 let bridge = null;
 let win, popup = null, popupTimer = null, lastPopup = 0; const data = () => app.getPath('userData');
 const cfgFile = () => path.join(data(), 'config.json'), soundsDir = () => path.join(data(), 'sounds'), exe = process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp', ytdlp = () => path.join(data(), exe);

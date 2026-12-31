@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// On-demand control of the running Soundboard Mic app (and its Brave Playwright plugin session).
+// On-demand control of the running DAMY app (and its Brave Playwright plugin session).
 // Usage: node sb.js status | play <name> | stop | mute | unmute | leave | brief | join <name> [--song X --delay N --leave-after N]
 // Needs the app running and Teams authenticated in the plugin's Brave tab. Nothing is sent to a call unless you run a command that does.
 const WS = require('ws'), fs = require('fs'), path = require('path');

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Ask the running Windows Soundboard Mic app to join a Teams meeting and play one sample into it.
+// Ask the running Windows DAMY app to join a Teams meeting and play one sample into it.
 // Uses the app's existing Brave Playwright-plugin connection (already signed in): no browser is started, no second plugin client.
 //   node join-daily.js --list
 //   node join-daily.js --song "name part"          DRY RUN: checks app + Teams connection + sample, joins nothing
@@ -11,7 +11,7 @@ const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ?
 const YES = !!arg('yes'), TITLE = String(arg('title', 'Daily meeting')), SONG = arg('song', ''), DELAY = +arg('delay', 5), LIST = !!arg('list'), LEAVE = +arg('leave-after', 0);
 const log = (...a) => console.log(new Date().toLocaleTimeString(), ...a), die = m => { console.error('ERROR:', m); process.exit(1); };
 const appdata = execFileSync('cmd.exe', ['/c', 'echo %APPDATA%'], { cwd: '/mnt/c' }).toString().trim().replace(/\\/g, '/').replace(/^([A-Za-z]):/, (_, d) => '/mnt/' + d.toLowerCase());
-let token; try { const j = JSON.parse(fs.readFileSync(appdata + '/soundboard-mic/bridge.json', 'utf8')); token = (j.bridge || j).token; } catch { die('Soundboard Mic config not found: start the Windows app once'); }
+let token; try { const j = JSON.parse(fs.readFileSync(appdata + '/soundboard-mic/bridge.json', 'utf8')); token = (j.bridge || j).token; } catch { die('DAMY config not found: start the Windows app once'); }
 async function open() {
   for (const port of [8790, 8791, 8792]) {
     const r = await new Promise(res => { const ws = new WS('ws://127.0.0.1:' + port + '/', { origin: 'http://localhost:4200' }); const t = setTimeout(() => { ws.terminate(); res(null); }, 4000);
@@ -19,7 +19,7 @@ async function open() {
       ws.on('message', m => { const d = JSON.parse(String(m)); if (d.t === 'state') { clearTimeout(t); res({ ws, st: d }); } if (d.t === 'error') { clearTimeout(t); ws.close(); res(null); } }); });
     if (r) return r;
   }
-  die('Soundboard Mic app not reachable (is it running? try sb-restart)');
+  die('DAMY app not reachable (is it running? try sb-restart)');
 }
 (async () => {
   const { ws, st } = await open(); let cur = st.data; ws.on('message', m => { const d = JSON.parse(String(m)); if (d.t === 'state') cur = d.data; });
