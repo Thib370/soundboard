@@ -1,10 +1,14 @@
-const { app, BrowserWindow, ipcMain, dialog, globalShortcut, session, desktopCapturer } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, globalShortcut, session, desktopCapturer, Tray, Menu, nativeImage, shell } = require('electron');
 const fs = require('fs'), path = require('path'), { spawn } = require('child_process');
 const { TeamsConnector: Teams } = require('./connectors/teams.js');
 const voice = require('./voice.js'), { createRouter } = require('./router.js');
 const { startBridge } = require('./bridge.js');
 const { setupProne } = require('./prone.js'), { setupPads } = require('./pads.js');
 app.setAppUserModelId('DAMY');
+const { setupTray } = require('./src/controllers/tray.js'), { setupDashboard } = require('./src/controllers/dashboard.js');
+const { createServices } = require('./src/models/services.js'), { createGithub } = require('./src/models/github.js'), { AlertStore } = require('./src/models/alerts.js');
+let trayCtl = null, dash = null; const alerts = new AlertStore(); let teamsLast = { state: 'disconnected', detail: '' };
+const HIDDEN = process.argv.includes('--hidden'); // started by Windows login: stay in the tray
 let bridge = null;
 let win, popup = null, popupTimer = null, lastPopup = 0; const data = () => app.getPath('userData');
 const cfgFile = () => path.join(data(), 'config.json'), soundsDir = () => path.join(data(), 'sounds'), exe = process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp', ytdlp = () => path.join(data(), exe);
@@ -26,7 +30,7 @@ async function ensureYtdlp(force) {
   fs.mkdirSync(data(), { recursive: true }); fs.writeFileSync(ytdlp(), Buffer.from(await r.arrayBuffer()), { mode: 0o755 });
 }
 function registerHotkeys(sounds) {
-  globalShortcut.unregisterAll(); if (popup) popupKeys(true);
+  globalShortcut.unregisterAll(); if (popup) popupKeys(true); if (trayCtl) trayCtl.registerHotkey();
 }
 // ---- Teams mention popup (approve / cancel) ----
 const send = (ch, d) => win && !win.isDestroyed() && win.webContents.send(ch, d);
@@ -37,6 +41,7 @@ function closePopup() { clearTimeout(popupTimer); popupKeys(false); pending = nu
 function choose(id) { const p = pending; closePopup(); if (!p) return; send('teams-log', { t: Date.now(), msg: id ? 'Approved: ' + (p.replies.find(r => r.id === id) || {}).name : 'Cancelled', who: p.speaker }); if (id) send('play', id); }
 function showPopup(men) {
   send('teams-log', { t: Date.now(), msg: men.text, who: men.speaker, kind: 'mention' }); // always logged, even if no popup is shown
+  alerts.add({ source: 'teams', level: 'warn', text: String(men.text || ''), who: men.speaker }); dash && dash.push();
   const cfg = load(), t = cfg.teams || {};
   if (pending || Date.now() - lastPopup < (t.cooldown ?? 30) * 1000) return;
   lastPopup = Date.now();
@@ -51,7 +56,7 @@ function showPopup(men) {
     popupKeys(true); popupTimer = setTimeout(() => choose(null), (t.timeout ?? 15) * 1000); send('teams-popup', true);
   } catch (e) { closePopup(); }
 }
-const teams = new Teams((ev, d) => { if (ev === 'status') send('teams-status', d); else if (ev === 'mention') showPopup(d); else if (ev === 'call') { teams.lastCall = d; send('teams-call', d); } });
+const teams = new Teams((ev, d) => { if (ev === 'status') { teamsLast = d || teamsLast; send('teams-status', d); dash && dash.push(); } else if (ev === 'mention') showPopup(d); else if (ev === 'call') { teams.lastCall = d; send('teams-call', d); } });
 teams.cfgProvider = () => ({ ...(load().teams || {}), endpoint: 'http://127.0.0.1:9222', mode: 'bridge' });
 const { Assistant } = require('./assistant.js'), { yesNo } = require('./voice.js');
 const assistant = new Assistant({ file: path.join(data(), 'assistant.json'), speak: t => voice.speak(t), listen: () => send('voice-listen'), notify: (k, d) => send('as-update', k, d), yesNo });
@@ -92,6 +97,24 @@ async function runBrief() {
   catch (e) { send('teams-brief', { at: Date.now(), unread: null, meetings: null, note: e.message.slice(0, 120) }); }
   finally { briefBusy = false; }
 }
+// ---- Background services + dashboard (src/models, src/controllers) ----
+const slog = s => { try { const f = path.join(data(), 'services.log'); try { if (fs.statSync(f).size > 1e6) fs.renameSync(f, f + '.1'); } catch {} fs.appendFileSync(f, new Date().toISOString() + ' ' + s + '\n'); } catch {} };
+// gh runs in WSL with its own stored login (args passed positionally, never through a shell string).
+const xf = (cmd, args) => new Promise((res, rej) => require('child_process').execFile(cmd, args, { windowsHide: true, timeout: 30000, maxBuffer: 4e6 }, (e, o, err) => e ? rej(new Error(String(err || e.message))) : res(String(o))));
+let ghPath = null; // absolute path of gh inside WSL (resolved once through a login shell)
+const gh = async args => { if (process.platform !== 'win32') return xf('gh', args);
+  if (!ghPath) { ghPath = (await xf('wsl.exe', ['-e', 'bash', '-lc', 'command -v gh'])).trim().split('\n').pop(); if (!/^\/[\w./-]+$/.test(ghPath)) { ghPath = null; throw new Error('gh not found in WSL'); } }
+  return xf('wsl.exe', ['-e', ghPath, ...args]); };
+function startDashboard() {
+  const dcfg = () => load().dashboard || {};
+  const services = createServices({ cfg: () => dcfg().services || {}, log: slog });
+  const github = createGithub({ run: gh, repos: () => Array.isArray(dcfg().repos) ? dcfg().repos : [] });
+  dash = setupDashboard({ ipcMain, send, services, github, alerts, log: slog, teamsState: () => teamsLast, bridgeInfo: () => bridge && bridge.info(),
+    proneStatus: async () => { const r = await fetch('http://127.0.0.1:8000/api/status', { signal: AbortSignal.timeout(8000) }); if (!r.ok) throw new Error('status ' + r.status); return r.json(); },
+    openExternal: u => shell.openExternal(u),
+    actions: { teamsBrief: () => runBrief(), stopAll: () => send('stop'), autostartOn: () => trayCtl.setAutostart(true), autostartOff: () => trayCtl.setAutostart(false), autostart: () => trayCtl.autostart() } });
+  dash.start(); slog('DAMY started' + (HIDDEN ? ' (hidden)' : ''));
+}
 function findChrome() {
   const L = process.env.LOCALAPPDATA || '', P = process.env.ProgramFiles || 'C:\\Program Files', X = process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)';
   const c = [P + '\\BraveSoftware\\Brave-Browser\\Application\\brave.exe', L + '\\BraveSoftware\\Brave-Browser\\Application\\brave.exe', X + '\\Microsoft\\Edge\\Application\\msedge.exe', P + '\\Microsoft\\Edge\\Application\\msedge.exe', P + '\\Google\\Chrome\\Application\\chrome.exe', L + '\\Google\\Chrome\\Application\\chrome.exe', X + '\\Google\\Chrome\\Application\\chrome.exe'];
@@ -99,7 +122,7 @@ function findChrome() {
 }
 if (process.argv.includes('--relaunched')) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1500); // let the old instance release the single-instance lock
 const gotLock = app.requestSingleInstanceLock(); if (!gotLock) app.quit();
-app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+app.on('second-instance', () => { if (trayCtl) trayCtl.show(); else if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 app.whenReady().then(() => {
   if (!gotLock) return; voice.configure(data(), () => ({ ...(load().voice || {}), engine: trainer ? trainer.settings().engine : 'turbo' }));
   trainer = require('./train.js').create({ dir: path.join(data(), 'training'),
@@ -197,12 +220,15 @@ app.whenReady().then(() => {
   ipcMain.handle('teams-config', (_, c) => { if (teams.cfg) teams.cfg = { ...teams.cfg, ...c }; });
   ipcMain.handle('teams-launch', () => { const exe = findChrome(); if (!exe) throw new Error('No Brave, Edge or Chrome found'); spawn(exe, ['--remote-debugging-port=9222', '--user-data-dir=' + path.join(data(), 'chrome-teams'), 'https://teams.microsoft.com'], { detached: true, stdio: 'ignore' }).unref(); return true; });
   ipcMain.on('popup-choice', (_, id) => choose(id));
-  win = new BrowserWindow({ width: 680, height: 900, autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.js') } });
+  win = new BrowserWindow({ width: 680, height: 900, autoHideMenuBar: true, title: 'DAMY', show: !HIDDEN, webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false } });
   win.webContents.on('console-message', (_e, level, msg, line, src) => { if (level >= 2) jlog('renderer error: ' + msg + ' (' + String(src).split('/').pop() + ':' + line + ')'); });
   // Headset level: capture what the default output plays (loopback) so the Headphones bar shows real activity.
   session.defaultSession.setDisplayMediaRequestHandler((_req, cb) => { desktopCapturer.getSources({ types: ['screen'] }).then(s => cb({ video: s[0], audio: 'loopback' }), () => cb({})); });
   setupProne({ getWin: () => win, load, saveCfg, bridge: () => bridge, send });
-  const pads = setupPads({ getWin: () => win, load, saveCfg, send }); win.on('closed', () => app.quit());
+  const pads = setupPads({ getWin: () => win, load, saveCfg, send });
+  trayCtl = setupTray({ app, Tray, Menu, nativeImage, globalShortcut, getWin: () => win, onStop: () => send('stop'), onHome: () => send('prone-tab', 'home'), log: slog });
+  trayCtl.create(); trayCtl.attach(win); win.on('closed', () => app.quit());
+  startDashboard();
   ipcMain.handle('pad-new', () => { pads.open(load().settings.folder || '*'); return true; });
   win.loadFile('index.html');
   win.webContents.on('did-finish-load', () => setTimeout(() => win.webContents.executeJavaScript('window.startLoop && window.startLoop()', true).catch(() => {}), 1500));
@@ -225,4 +251,4 @@ app.whenReady().then(() => {
 });
 app.on('before-quit', () => { try { voice.stopServer(); } catch {} try { teams.disconnect(); } catch {} try { bridge && bridge.stop(); } catch {} });
 app.on('will-quit', () => globalShortcut.unregisterAll());
-app.on('window-all-closed', () => app.quit());
+app.on('window-all-closed', () => { if (!trayCtl || trayCtl.isQuitting()) app.quit(); });

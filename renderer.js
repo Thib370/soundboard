@@ -1,4 +1,5 @@
 import { Engine } from './engine.js';
+import { mountHome } from './views/home.js';
 import { toWav, micConstraints } from './pcm.mjs';
 const mark = () => { document.querySelectorAll('#grid .snd').forEach(d => { const p = d.querySelector('.play'), on = eng.isPlaying(p.dataset.id); p.classList.toggle('on', on); d.querySelector('.stopone').hidden = !on; }); document.querySelectorAll('#callPad .play').forEach(b => b.classList.toggle('on', eng.isPlaying(b.dataset.id))); };
 const $ = id => document.getElementById(id), eng = new Engine(); eng.onChange = () => { mark(); pushState(); };
@@ -155,11 +156,12 @@ function callCard() {
 window.api.onTeamsCall(c => { callState = c; callCard(); pushState(); });
 // ---- PROne tab ----
 {
-  const tabs = { sb: $('tabSb'), prone: $('tabPr') }; let ps = null;
-  const draw = d => { ps = d; tabs.sb.classList.toggle('on', d.tab === 'sb'); tabs.prone.classList.toggle('on', d.tab === 'prone'); $('prCtl').hidden = d.tab !== 'prone';
+  const tabs = { home: $('tabHome'), sb: $('tabSb'), prone: $('tabPr') }; let ps = null;
+  const home = mountHome({ api: window.api, root: $('home'), nowPlaying: () => [...eng.byKey.keys()].filter(k => eng.isPlaying(k)).map(k => (cfg && cfg.sounds.find(s => s.id === k) || {}).name || (k === 'prone' ? 'PROne' : k)), stopAll: () => eng.stopAll(), gotoTab: t => window.api.prone('tab', { tab: t }) });
+  const draw = d => { ps = d; Object.entries(tabs).forEach(([k, b]) => b.classList.toggle('on', d.tab === k)); $('home').hidden = d.tab !== 'home'; document.querySelector('main').hidden = d.tab === 'home'; if (d.tab === 'home') home.refresh(); $('prCtl').hidden = d.tab !== 'prone';
     const sel = $('prUrl'); sel.replaceChildren(); d.urls.forEach(u => sel.add(new Option(u.replace(/^https?:\/\//, ''), u))); sel.value = d.url || d.active || d.urls[0];
     $('prSt').textContent = d.state === 'up' ? '● ' + (d.route ? 'audio → soundboard' : 'audio direct') : d.state === 'connecting' ? '… connecting' : d.state === 'down' ? '✕ unreachable' : ''; };
-  tabs.sb.onclick = () => window.api.prone('tab', { tab: 'sb' }); tabs.prone.onclick = () => window.api.prone('tab', { tab: 'prone' });
+  tabs.home.onclick = () => window.api.prone('tab', { tab: 'home' }); tabs.sb.onclick = () => window.api.prone('tab', { tab: 'sb' }); tabs.prone.onclick = () => window.api.prone('tab', { tab: 'prone' });
   $('prReload').onclick = () => window.api.prone('reload'); $('prUrl').onchange = e => window.api.prone('use', { url: e.target.value }).catch(x => say(x.message));
   $('prCfg').onclick = () => { $('prUrls').value = ps.urls.join(', '); $('prRoute').checked = ps.route; $('prEdit').hidden = !$('prEdit').hidden; };
   $('prSave').onclick = async () => { await window.api.prone('set', { urls: $('prUrls').value.split(/[\s,]+/).filter(Boolean), route: $('prRoute').checked }); $('prEdit').hidden = true; window.api.prone('reload'); };
@@ -167,7 +169,7 @@ window.api.onTeamsCall(c => { callState = c; callCard(); pushState(); });
   $('tabStop').onclick = () => eng.stopAll();
   window.api.onProneState(draw); window.api.onProneTab(t => window.api.prone('tab', { tab: t })); window.api.onPronePcm(d => eng.pushProne(d.sr, d.l, d.r));
   window.api.prone('state').then(draw);
-  document.addEventListener('keydown', e => { if (e.ctrlKey && (e.key === '1' || e.key === '2')) { e.preventDefault(); window.api.prone('tab', { tab: e.key === '1' ? 'sb' : 'prone' }); } });
+  document.addEventListener('keydown', e => { const t = e.ctrlKey && { 1: 'home', 2: 'sb', 3: 'prone' }[e.key]; if (t) { e.preventDefault(); window.api.prone('tab', { tab: t }); } });
 }
 window.api.onPlay(id => eng.play(id)); window.api.onStop(() => eng.stopAll());
 init().catch(e => say('Startup error: ' + e.message));

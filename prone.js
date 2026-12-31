@@ -1,12 +1,12 @@
 // PROne tab: embeds the PROne web site (LAN / Tailscale URLs with fallback) in a sandboxed view under the app's tab bar.
 const { WebContentsView, BrowserWindow, ipcMain, shell, session } = require('electron');
 const path = require('path');
-const TAB_H = 34, DEFAULT_URLS = ['http://192.168.1.11'];
+const TABS = ['home', 'sb', 'prone'], KEYTAB = { 1: 'home', 2: 'sb', 3: 'prone' }, TAB_H = 34, DEFAULT_URLS = ['http://192.168.1.11'];
 const origin = u => { try { return new URL(u).origin; } catch { return ''; } };
 const clean = urls => [...new Set((Array.isArray(urls) ? urls : []).map(u => String(u).trim().replace(/\/+$/, '')).filter(u => /^https?:\/\/[\w.\-]+(:\d+)?$/.test(u)))].slice(0, 6);
 
 function setupProne({ getWin, load, saveCfg, bridge, send }) {
-  let view = null, detached = null, tab = 'sb', st = { state: 'idle', url: '' };
+  let view = null, detached = null, tab = 'home', st = { state: 'idle', url: '' };
   const cfg = () => { const c = load(); const p = c.prone || {}; return { c, urls: clean(p.urls).length ? clean(p.urls) : DEFAULT_URLS, active: p.active || '', route: p.route !== false }; };
   const origins = () => new Set(cfg().urls.map(origin));
   const push = () => send('prone-state', { ...st, tab, detached: !!detached, ...(() => { const x = cfg(); return { urls: x.urls, active: x.active, route: x.route }; })() });
@@ -33,7 +33,7 @@ function setupProne({ getWin, load, saveCfg, bridge, send }) {
     const wc = view.webContents;
     wc.setWindowOpenHandler(({ url }) => { if (origins().has(origin(url))) wc.loadURL(url); else if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
     wc.on('will-navigate', (e, url) => { if (url.startsWith('data:')) return; if (!origins().has(origin(url))) { e.preventDefault(); if (/^https?:/.test(url)) shell.openExternal(url); } });
-    wc.on('before-input-event', (e, i) => { if (i.type === 'keyDown' && i.control && (i.key === '1' || i.key === '2')) { e.preventDefault(); show(i.key === '1' ? 'sb' : 'prone'); send('prone-tab', i.key === '1' ? 'sb' : 'prone'); } });
+    wc.on('before-input-event', (e, i) => { const t = i.type === 'keyDown' && i.control && KEYTAB[i.key]; if (t) { e.preventDefault(); show(t); send('prone-tab', t); } });
     wc.on('render-process-gone', () => { st = { state: 'down', url: '' }; push(); });
     w.contentView.addChildView(view); layout(); w.on('resize', layout); w.on('closed', () => { if (detached && !detached.isDestroyed()) detached.destroy(); });
     open();
@@ -45,7 +45,7 @@ function setupProne({ getWin, load, saveCfg, bridge, send }) {
     pw.on('closed', () => { detached = null; if (w.isDestroyed()) return; w.contentView.addChildView(view); view.setVisible(tab === 'prone'); layout(); push(); });
     push();
   }
-  function show(t) { if (detached && t === 'prone') { detached.show(); detached.focus(); return; } tab = t === 'prone' ? 'prone' : 'sb'; if (tab === 'prone') ensureView(); if (view) { view.setVisible(tab === 'prone'); layout(); } if (tab === 'sb') getWin().webContents.focus(); push(); }
+  function show(t) { if (detached && t === 'prone') { detached.show(); detached.focus(); return; } tab = TABS.includes(t) ? t : 'sb'; if (tab === 'prone') ensureView(); if (view) { view.setVisible(tab === 'prone'); layout(); } if (tab !== 'prone') getWin().webContents.focus(); push(); }
 
   ipcMain.on('prone-route', e => { e.returnValue = cfg().route && !!view && e.sender === view.webContents; });
   ipcMain.on('prone-pcm', (e, d) => { if (!view || e.sender !== view.webContents || !d || !(d.l instanceof Float32Array) || !(d.r instanceof Float32Array) || d.l.length !== d.r.length || d.l.length > 16384 || !(d.sr >= 8000 && d.sr <= 96000)) return; send('prone-pcm', d); });
