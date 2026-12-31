@@ -14,6 +14,13 @@ Windows soundboard (Electron) that plays sounds into a **virtual microphone**, s
 - Live routing diagram: what plays, where it goes, level meters, real device names, and the input name Discord/Teams must select.
 - No global hotkeys (nothing is captured while other software has focus). Mic mute: 🎤 button (call, optional headphones too), voice "mute my mic", `sb.js micmute|micunmute`.
 
+## Hub: tray, Home dashboard, background services
+- **Tray**: closing the window hides DAMY to the tray (menu: show/hide, Home, stop sounds, *Start with Windows*, Quit). `Ctrl+Alt+D` shows/hides it from anywhere. Single instance: launching it again just shows the window. Autostart starts it hidden (`--hidden`).
+- **Home tab** (first tab, `Ctrl+1`; Soundboard `Ctrl+2`, PROne `Ctrl+3`): services (PROne backend, opencode serve, bridge, Teams), alerts (Teams mentions + PROne `/api/status` warnings), GitHub (review requests, my PRs, last CI runs of the 4 most recently pushed repos or `dashboard.repos` in config.json), now playing, quick actions.
+- **Services**: every 15 s DAMY health-checks `127.0.0.1:8000/api/health` and `127.0.0.1:4096`; when down it runs `wsl.exe -e systemctl --user start prone-backend|opencode-serve` with backoff (10 s doubling, max 10 min). It never stops or kills anything; the units keep their own bind addresses. Disable per service with `"dashboard": {"services": {"prone": {"autoStart": false}}}`. Log: `%APPDATA%\soundboard-mic\services.log`.
+- **GitHub** is read-only through `gh` inside WSL (its own login); the token never enters DAMY, links open only for `https://github.com/`.
+- Code layout: `src/models` (state/services), `src/controllers` (IPC, tray), `views` (renderer pieces). `npm test` runs the node:test suite.
+
 ## PROne tab
 Top bar: **Soundboard** (default) | **PROne** (`Ctrl+1` / `Ctrl+2`), plus an always-visible **■ STOP**. The PROne tab embeds the PROne site in a sandboxed view (own persistent profile, no access to the app). Addresses (LAN, Tailscale…) are set with ⚙ (comma separated, stored in `config.json` `prone.urls`, default `http://192.168.1.11`); the first one that answers is used, the dropdown switches manually, ⟳ retries. Each address is added to the bridge allow-list and the page is opened already paired. Other sites open in the system browser.
 **Audio → soundboard** (⚙ checkbox, on by default): `<audio>`/`<video>` playback of the PROne page is captured as PCM and mixed into the Sounds path, so *Send to mic*, *Monitor*, volume, mute and STOP/Esc apply. Playback uses a ring-buffer worklet (drift compensation, rebuffer on underrun). Limits: cross-origin media without CORS (e.g. YouTube iframe) and Web Audio games stay on the default output; ~300 ms added latency (grows up to 1 s on underruns).
